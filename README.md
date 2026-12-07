@@ -8,6 +8,8 @@ marker over Lab Streaming Layer (LSL) to the EEG recording.
 **Status:** milestone M1. You can check the PC setup, generate event plans and drive
 the city with the G923 (no traffic or events yet).
 
+Using Claude Code on the work PC? Follow [docs/SETUP_CLAUDE_CODE.md](docs/SETUP_CLAUDE_CODE.md).
+
 ## 1. One-time setup on the work PC (Windows 11)
 
 1. **NVIDIA driver** 570 or newer (needed for RTX 50-series with CARLA 1.0).

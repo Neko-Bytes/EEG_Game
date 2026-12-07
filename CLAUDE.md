@@ -5,10 +5,19 @@ city (Town10HD) with a Logitech G923 on a monitor; scripted shock events fire at
 slots; every event onset is sent as an LSL marker to the ANT Neuro eego mylab recording.
 Sessions: baselines, 5 min practice, 3 x 10 min blocks, 0-5 surveys after each block.
 
+Read `docs/PROJECT_CONTEXT.md` first: decisions, hardware, milestones and open questions.
+Keep it updated when a decision or milestone status changes.
+
 ## The developer
-The owner is a beginner who runs code on a separate work PC (no Claude there). Every
-change must come with exact commands to run and what they should see. Keep PRs to one
-milestone and explain them in plain language.
+The owner is a beginner. Claude Code runs on the work PC (Windows 11, PowerShell, Git Bash
+available) next to CARLA, the G923 and the eego. Explain changes in plain language, run
+what you can yourself, and ask the owner only for things a person must do or judge
+(pressing pedals, how driving feels, wearing the EEG cap). Keep PRs to one milestone.
+
+## CARLA's agentic tools
+The `carla` plugin (carla-simulator/carla-agentic-tools) gives step-by-step skills for
+installing, running and scripting CARLA. Use its skills (list_skills / read_skill) before
+inventing CARLA procedures, but keep this repo's architecture rules below.
 
 ## Architecture rules (enforced by tests/test_layering.py)
 1. `shocksim/core/` is pure Python: never imports carla, pygame, pylsl or other shocksim layers.
