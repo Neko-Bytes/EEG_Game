@@ -7,8 +7,12 @@ clock by one fixed step. Typical order (wired in session/runner.py):
 
 Events run before the world step, so an event's action lands in the CARLA step
 started that frame. Its picture is shown two loop frames later (pipelined step,
-then display at the start of the next frame); the photodiode square is delayed by
-the same amount, so it lights up in the same picture as the event.
+then display at the start of the next frame); the photodiode square skips the one
+draw in between, so it lights up in the same picture as the event.
+
+CARLA calls from systems are safe only between world wait and world step: after
+world step starts the next CARLA step in a background thread, nothing may call
+CARLA until the next frame's world wait.
 
 Teardown always runs, in reverse order, even after an error or Ctrl+C, and a
 failing teardown does not stop the others.

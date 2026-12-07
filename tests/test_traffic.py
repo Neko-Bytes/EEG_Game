@@ -129,14 +129,16 @@ def test_stepper_close_finishes_the_running_step():
 
 def test_photodiode_waits_for_the_picture_of_the_event(ctx):
     state = DriveState()
-    pd = PhotodiodeSink(state, frames_on=2, delay_frames=2)
+    # loop frame k: event + marker. Draw at k+1 = older picture (square off),
+    # draw at k+2 = the event's picture (square on). See session/runner.py.
+    pd = PhotodiodeSink(state, frames_on=2, delay_frames=1)
     ctx.markers = pd
     ctx.emit(markers.event_marker("lead_brake", markers.STAGE_ONSET))
     shown = []
     for _ in range(5):
         shown.append(state.photodiode_on)
         pd.frame_shown()
-    assert shown == [False, False, True, True, False]
+    assert shown == [False, True, True, False, False]
 
 
 def test_frame_summary():

@@ -51,7 +51,8 @@ when a decision changes, update this file in the same pull request.
 - **Pipelined world step** (2026-12-07): CARLA simulates step k+1 while rendering the
   picture of step k (`sim/stepper.py`). Full traffic: 45 ms -> 26 ms per frame. Cost: one
   frame (33 ms) more between wheel and screen. Events reach the screen 2 loop frames after
-  they act; the photodiode square is delayed by the same 2 frames.
+  they act; the photodiode square skips the one draw in between so it lights up in the
+  event's picture. M4's timing test must confirm this with the real photodiode.
 - **Traffic** (2026-12-07): 40 cars/vans/trucks/buses/motorbikes, 6 cyclists, 60
   pedestrians on Town10HD, seeded; ambulance, fire truck and police car kept for events.
   CARLA 1.0's Traffic Manager has no dormant-vehicle respawn (only matters on large maps).

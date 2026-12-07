@@ -26,9 +26,10 @@ class PhotodiodeSink:
     """A marker sink that lights the photodiode square for a few frames after every
     ONSET (and PHOTODIODE_TEST) marker. Events never touch the display directly.
 
-    delay_frames: how many frames later the event's action reaches the screen. With
-    the pipelined world step (session/drive.py) that is 1, so the square lights up in
-    the same picture as the event, not one frame early.
+    delay_frames: how many draws after the marker still show a picture from before
+    the event. With the pipelined world step and the display at the start of the
+    frame (session/runner.py) that is 1, so the square lights up in the same picture
+    as the event, not one frame early or late.
     """
 
     def __init__(self, state: DriveState, frames_on: int = 6, delay_frames: int = 0) -> None:

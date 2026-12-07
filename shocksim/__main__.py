@@ -107,13 +107,17 @@ def main(argv: list[str] | None = None) -> int:
     p_run.set_defaults(func=_run)
 
     args = parser.parse_args(argv)
-    log_file = _log_path(args.command)
+    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    if args.command in ("drive", "run"):  # only simulator runs get a log file
+        log_file = _log_path(args.command)
+        handlers.append(logging.FileHandler(log_file, encoding="utf-8"))
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        handlers=[logging.StreamHandler(), logging.FileHandler(log_file, encoding="utf-8")],
+        handlers=handlers,
     )
-    logging.getLogger(__name__).info("run log: %s", log_file)
+    if len(handlers) > 1:
+        logging.getLogger(__name__).info("run log: %s", log_file)
     try:
         return args.func(args)
     except ConfigError as exc:

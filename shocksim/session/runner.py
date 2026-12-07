@@ -34,9 +34,10 @@ def run_free_drive(cfg: AppConfig, duration_s: float | None = None, traffic: boo
     """Drive the map with traffic (M2) and no events. Esc to stop."""
     s = cfg.session
     state = DriveState()
-    # an event in loop frame k is simulated in CARLA step k, whose picture is collected
-    # in frame k + 1 and shown at the start of frame k + 2 (see the system order below)
-    photodiode = PhotodiodeSink(state, delay_frames=PIPELINE_DELAY_FRAMES + 1)
+    # An event in loop frame k is simulated in CARLA step k, whose picture is collected
+    # in frame k + 1 and drawn at the start of frame k + 2. The first draw after the
+    # event (frame k + 1) still shows the older picture, so the square skips that one.
+    photodiode = PhotodiodeSink(state, delay_frames=PIPELINE_DELAY_FRAMES)
     sinks = MultiSink([ConsoleSink(), photodiode])
     ctx = LoopContext(clock=SimClock(), markers=sinks, dt_s=s.carla.fixed_delta_s)
     stats = FrameStatsSystem(target_fps=s.carla.target_fps)
