@@ -7,9 +7,9 @@ walker AI (one `controller.ai.walker` per pedestrian). Everything is seeded with
 `traffic.seed`, so the same seed gives the same city, and every actor goes into the
 ActorRegistry so `carla_session` removes it at the end.
 
-On a large map (Town12, Town15) CARLA only simulates actors near the driver's car
-(`actor_active_distance_m`). The TM moves far-away ("dormant") cars back near the
-driver; pedestrians are spawned near the start and topped up by WalkerRecycler.
+max_spawn_distance_m keeps traffic near the driver; 0 (whole map) suits Town10HD.
+The large maps were measured too slow for 30 fps on the work PC (2026-12-07, see
+docs/PROJECT_CONTEXT.md), so there is no large-map traffic recycling yet.
 
 The choice functions at the top are pure Python and unit-tested without CARLA.
 """
@@ -98,6 +98,7 @@ class CityTraffic:
     def spawn(cls, sim: CarlaHandles, cfg: TrafficConfig, ego: Any) -> CityTraffic:
         rng = random.Random(cfg.seed)
         traffic = cls()
+        sim.tick()  # a new actor reports location (0, 0, 0) until the world has stepped
         _configure_tm(sim, cfg)
         traffic._spawn_vehicles(sim, cfg, ego, rng)
         traffic._spawn_walkers(sim, cfg, ego, rng)
@@ -251,8 +252,3 @@ def _configure_tm(sim: CarlaHandles, cfg: TrafficConfig) -> None:
     if cfg.hybrid_physics_radius_m > 0:
         tm.set_hybrid_physics_mode(True)
         tm.set_hybrid_physics_radius(cfg.hybrid_physics_radius_m)
-    if cfg.max_spawn_distance_m > 0:  # large map: bring far-away cars back near the driver
-        tm.set_respawn_dormant_vehicles(True)
-        tm.set_boundaries_respawn_dormant_vehicles(
-            cfg.min_spawn_distance_m, cfg.max_spawn_distance_m
-        )

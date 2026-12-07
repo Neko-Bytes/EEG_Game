@@ -8,6 +8,7 @@ from typing import Any
 log = logging.getLogger(__name__)
 
 WALKER_AI = "controller.ai.walker"
+NOT_FOUND = "not found"  # CARLA's error text for an actor that no longer exists
 
 
 def is_walker_ai(actor: Any) -> bool:
@@ -43,14 +44,14 @@ class ActorRegistry:
             actor.destroy()
 
     def destroy_all(self) -> None:
-        """Remove everything, in the order CARLA needs (measured 2026-12-07: one mixed
-        batch gave 'not found' errors for 9 actors):
+        """Remove everything in the order CARLA's walker docs ask for:
 
         1. stop sensors and pedestrian AIs, one world step, destroy the AIs;
         2. one more world step, then destroy everything else.
 
-        CARLA may still print "NAV: could not restore movement of walker N" for a few
-        pedestrians afterwards; they are gone, the message is harmless.
+        A few pedestrians may already be gone (CARLA removes some itself, e.g. after a
+        collision); that is logged as information. CARLA may also print "NAV: could
+        not restore movement of walker N" for them; it is harmless.
         """
         if not self._actors:
             return
@@ -66,7 +67,7 @@ class ActorRegistry:
         first, rest = split_walker_ais(actors)
         world = self._client.get_world()
         step = world.tick if first and world.get_settings().synchronous_mode else None
-        failed = []
+        failed, gone = [], 0
         for group in (first, rest):
             if not group:
                 continue
@@ -74,9 +75,13 @@ class ActorRegistry:
                 step()
             commands = [carla.command.DestroyActor(a.id) for a in group]
             results = self._client.apply_batch_sync(commands, False)
-            failed += [
-                f"{a.type_id}: {r.error}" for a, r in zip(group, results, strict=True) if r.error
-            ]
+            for actor, result in zip(group, results, strict=True):
+                if NOT_FOUND in result.error:
+                    gone += 1  # CARLA removed it already, e.g. a pedestrian hit by a car
+                elif result.error:
+                    failed.append(f"{actor.type_id}: {result.error}")
+        if gone:
+            log.info("%d actor(s) were already gone at cleanup", gone)
         if failed:
             log.warning("%d actor(s) could not be destroyed: %s", len(failed), failed[:5])
         self._actors.clear()

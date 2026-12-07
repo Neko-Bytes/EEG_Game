@@ -67,7 +67,7 @@ traffic:
   vehicle_types: [car, van, truck, bus, motorcycle]
   exclude_vehicles: [ambulance, firetruck, dodgecop]   # kept for events (ambulance in M5)
   min_spawn_distance_m: 30.0   # no traffic appears right next to the driver's car
-  max_spawn_distance_m: 0.0    # 0 = whole map; set ~400 on large maps (Town12)
+  max_spawn_distance_m: 0.0    # 0 = whole map (right for Town10HD)
   speed_difference_pct: 10.0   # cars drive 10% below the speed limit (negative = faster)
   follow_distance_m: 2.5       # gap cars keep to the car in front when stopped
   cyclist_speed_difference_pct: 60.0   # bikes at 40% of the speed limit (~20 km/h in town)
