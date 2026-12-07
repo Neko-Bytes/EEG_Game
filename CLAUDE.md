@@ -37,6 +37,13 @@ inventing CARLA procedures, but keep this repo's architecture rules below.
    and pass every spawned actor to `self.track()`.
 10. CARLA is always left clean: use `sim/connection.py:carla_session`.
 
+## Change history (so every change can be checked and undone)
+- Never commit straight to `main`. One branch and one pull request per milestone or fix.
+- Small commits with clear messages; never rewrite or force-push history.
+- At the end of every work session, add an entry at the top of `docs/WORKLOG.md`: date,
+  branch/PR, what changed, what was tested on the PC and the result, open problems.
+- Update `docs/PROJECT_CONTEXT.md` when a decision or milestone status changes.
+
 ## Checks before every commit
     ruff format . && ruff check . && pytest -q
 Tests must run without CARLA, pygame or pylsl installed (CI has none of them).
