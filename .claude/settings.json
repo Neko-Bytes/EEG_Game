@@ -21,12 +21,14 @@
       "Bash(gh pr view *)",
       "Bash(gh pr list*)",
       "Bash(gh pr checks *)",
-      "Bash(nvidia-smi*)"
+      "Bash(nvidia-smi*)",
+      "Bash(gh pr merge *)",
+      "Bash(gh auth *)",
+      "Bash(git push origin --delete *)"
     ],
     "ask": [
       "Bash(git push *)",
-      "Bash(gh pr create *)",
-      "Bash(gh pr merge *)"
+      "Bash(gh pr create *)"
     ],
     "deny": [
       "Bash(git push --force*)",
@@ -35,7 +37,10 @@
       "Bash(git reset --hard*)",
       "Read(./data/**)",
       "Read(./.env)",
-      "Read(./.env.*)"
+      "Read(./.env.*)",
+      "Bash(git push origin --delete main*)",
+      "Bash(gh pr merge * --squash*)",
+      "Bash(gh pr merge * --rebase*)"
     ]
   }
 }

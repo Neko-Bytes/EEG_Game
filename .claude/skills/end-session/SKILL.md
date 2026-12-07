@@ -14,5 +14,14 @@ Do these in order:
 4. If a decision or milestone status changed, update `docs/PROJECT_CONTEXT.md`.
 5. Commit with a clear message, push the branch (ask first), and open or update the pull request
    with `gh pr create` / `gh pr edit`. The PR description says what changed, how it was tested and
-   how to undo it. Never merge it yourself unless the owner says so.
-6. Tell the owner in 3 lines: what was done, the PR link, and what is next.
+   how to undo it.
+6. Merge when it is ready: checks pass (`gh pr checks <n>`) and the owner has tried the change on
+   this PC and said it works (docs-only changes need no PC test). Merge with
+   `gh pr merge <n> --merge --delete-branch`. If a PR is stacked on another branch, merge the
+   lower one first. If `gh` is not logged in, run `gh auth login --hostname github.com
+   --git-protocol ssh --web` once with the owner (they click through the browser page).
+7. Tidy up: `git switch main`, `git pull`, `git fetch --prune`, delete local branches that are
+   merged (`git branch -d <name>`), and delete any leftover merged branch on GitHub with
+   `git push origin --delete <name>`. Never delete `main` or a branch with an open PR.
+8. Tell the owner in 3 lines: what was done, the PR link (merged or waiting, and why), and what is
+   next.

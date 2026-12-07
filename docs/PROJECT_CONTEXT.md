@@ -28,6 +28,8 @@ when a decision changes, update this file in the same pull request.
   CARLA's Unreal MCP can help with that).
 - **Language:** Python only; CARLA itself is not modified.
 - **No paid assets** unless essential.
+- **Branches** (2026-12-07): Claude merges its own PRs once checks pass and the owner has
+  tried the change, then deletes the merged branch. Only `main` + open-PR branches stay.
 - **Claude Code runs on the work PC** in this repo, with CARLA's agentic plugin
   (`carla@carla-agentic-tools`).
 - **30 Hz at High quality** (2026-12-07): 60 fps at 1080p is not reachable on the RTX 5060 Ti
@@ -52,8 +54,8 @@ no event type twice in a row, types balanced; plan seeded by participant ID.
 ## Milestones
 | # | Goal | Status |
 |---|------|--------|
-| M0 | Foundation: config, markers, schedule, loop, event base, setup check | PR #1 |
-| M1 | Free drive with G923, driver camera, display, photodiode square | PR #2 |
+| M0 | Foundation: config, markers, schedule, loop, event base, setup check | done: PR #1 |
+| M1 | Free drive with G923, driver camera, display, photodiode square | done: PR #2, #4 (PC setup), #5 (driving feel; tested 30 fps, owner OK) |
 | M2 | Traffic, walkers, cyclists, recorded route with arrows, engine sound | next |
 | M3 | Event framework in use + first events + event sandbox tool | |
 | M4 | LSL markers and telemetry, photodiode timing test | |
