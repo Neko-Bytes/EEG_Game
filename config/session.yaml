@@ -10,6 +10,7 @@ carla:
                           # RTX 5060 Ti at 1080p; measured 2026-12-07)
   traffic_manager_port: 8000
   server_quality: High     # Low | Medium | High | Epic; tools/start_carla.py starts CARLA with it
+  smooth_threshold_fps: 29.0  # goal: 99% of frames at this rate or faster (run log reports it)
 
 display:
   width_px: 1920
@@ -60,8 +61,24 @@ ego:
 
 traffic:
   vehicles: 40
+  cyclists: 6
   walkers: 60
-  seed: 1
+  seed: 1                      # same seed = same cars, bikes and people in the same places
+  vehicle_types: [car, van, truck, bus, motorcycle]
+  exclude_vehicles: [ambulance, firetruck, dodgecop]   # kept for events (ambulance in M5)
+  min_spawn_distance_m: 30.0   # no traffic appears right next to the driver's car
+  max_spawn_distance_m: 0.0    # 0 = whole map; set ~400 on large maps (Town12)
+  speed_difference_pct: 10.0   # cars drive 10% below the speed limit (negative = faster)
+  follow_distance_m: 2.5       # gap cars keep to the car in front when stopped
+  cyclist_speed_difference_pct: 60.0   # bikes at 40% of the speed limit (~20 km/h in town)
+  cyclist_lane_offset_m: 0.6   # bikes ride towards the right edge of the lane
+  hybrid_physics_radius_m: 0.0 # 0 = off; cars further than this skip full physics (saves fps)
+  walker_cross_factor: 0.05    # 5% of pedestrians cross the road away from crossings
+  walker_speed_min_mps: 1.0
+  walker_speed_max_mps: 1.6
+  walker_spawn_height_m: 2.0   # CARLA rejects spawns at pavement height (collision)
+  walker_settle_frames: 5
+  walker_search_draws: 2000
 
 session:
   baseline_eyes_closed_s: 120

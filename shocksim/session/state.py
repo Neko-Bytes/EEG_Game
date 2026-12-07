@@ -1,7 +1,8 @@
 """Small shared objects that pass data between systems within one frame.
 
-Each object has one writer: InputSystem writes `control`, WorldStepSystem writes
-`image` and `speed_kmh`, PhotodiodeSink writes `photodiode_on`.
+Each object has one writer: InputSystem writes `control`, WorldWaitSystem writes
+`carla_frame` and `speed_kmh`, WorldStepSystem writes `image`, PhotodiodeSink writes
+`photodiode_on`.
 """
 
 from __future__ import annotations
@@ -23,23 +24,36 @@ class DriveState:
 
 class PhotodiodeSink:
     """A marker sink that lights the photodiode square for a few frames after every
-    ONSET (and PHOTODIODE_TEST) marker. Events never touch the display directly."""
+    ONSET (and PHOTODIODE_TEST) marker. Events never touch the display directly.
 
-    def __init__(self, state: DriveState, frames_on: int = 6) -> None:
+    delay_frames: how many frames later the event's action reaches the screen. With
+    the pipelined world step (session/drive.py) that is 1, so the square lights up in
+    the same picture as the event, not one frame early.
+    """
+
+    def __init__(self, state: DriveState, frames_on: int = 6, delay_frames: int = 0) -> None:
         self.state = state
         self.frames_on = frames_on
+        self.delay_frames = delay_frames
+        self._delay = 0
         self._remaining = 0
 
     def write(self, marker: Marker) -> None:
         if flashes_photodiode(marker.name):
+            self._delay = self.delay_frames
             self._remaining = self.frames_on
-            self.state.photodiode_on = True
+            self._update()
 
     def frame_shown(self) -> None:
         """Call once per displayed frame."""
-        if self._remaining > 0:
+        if self._delay > 0:
+            self._delay -= 1
+        elif self._remaining > 0:
             self._remaining -= 1
-        self.state.photodiode_on = self._remaining > 0
+        self._update()
+
+    def _update(self) -> None:
+        self.state.photodiode_on = self._delay == 0 and self._remaining > 0
 
     def close(self) -> None:
         pass

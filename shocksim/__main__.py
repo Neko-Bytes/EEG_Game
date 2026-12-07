@@ -1,7 +1,7 @@
 """Command line entry point.
 
     python -m shocksim plan --participant P01      # make and save the event plan
-    python -m shocksim drive [--keyboard] [--windowed] [--minutes 10]   # free drive (M1)
+    python -m shocksim drive [--keyboard] [--windowed] [--minutes 10] [--no-traffic]
     python -m shocksim run  --participant P01      # full session (from milestone M5)
 
 For checking the PC setup, run:  python tools/check_setup.py
@@ -58,7 +58,9 @@ def _drive(args: argparse.Namespace) -> int:
         )
     from .session.runner import run_free_drive  # needs carla + pygame, so imported here
 
-    run_free_drive(cfg, duration_s=args.minutes * 60 if args.minutes else None)
+    run_free_drive(
+        cfg, duration_s=args.minutes * 60 if args.minutes else None, traffic=not args.no_traffic
+    )
     return 0
 
 
@@ -66,6 +68,17 @@ def _run(args: argparse.Namespace) -> int:
     load_config(args.config_dir)  # fail fast on bad settings
     print("Full sessions arrive in milestone M5. For now try: python -m shocksim drive")
     return 2
+
+
+def _log_path(command: str) -> Path:
+    """logs/<command>_<date>_<time>.log (git-ignored; never participant data)."""
+    from datetime import datetime
+
+    from .config import REPO_ROOT
+
+    folder = REPO_ROOT / "logs"
+    folder.mkdir(exist_ok=True)
+    return folder / f"{command}_{datetime.now():%Y-%m-%d_%H%M%S}.log"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -82,10 +95,11 @@ def main(argv: list[str] | None = None) -> int:
     p_plan.add_argument("--overwrite", action="store_true")
     p_plan.set_defaults(func=_plan)
 
-    p_drive = sub.add_parser("drive", parents=[common], help="free drive, no events (M1)")
+    p_drive = sub.add_parser("drive", parents=[common], help="drive with traffic, no events")
     p_drive.add_argument("--keyboard", action="store_true", help="use the keyboard, not the wheel")
     p_drive.add_argument("--windowed", action="store_true", help="window instead of full screen")
     p_drive.add_argument("--minutes", type=float, default=None, help="stop after this long")
+    p_drive.add_argument("--no-traffic", action="store_true", help="empty city (no cars, people)")
     p_drive.set_defaults(func=_drive)
 
     p_run = sub.add_parser("run", parents=[common], help="run a session")
@@ -93,10 +107,13 @@ def main(argv: list[str] | None = None) -> int:
     p_run.set_defaults(func=_run)
 
     args = parser.parse_args(argv)
+    log_file = _log_path(args.command)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        handlers=[logging.StreamHandler(), logging.FileHandler(log_file, encoding="utf-8")],
     )
+    logging.getLogger(__name__).info("run log: %s", log_file)
     try:
         return args.func(args)
     except ConfigError as exc:

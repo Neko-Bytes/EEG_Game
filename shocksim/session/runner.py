@@ -8,17 +8,21 @@ from ..config import AppConfig
 from ..core import markers
 from ..core.clock import SimClock
 from ..core.context import LoopContext
+from ..core.frame_stats import summarize
 from ..core.sinks import ConsoleSink, MultiSink
 from ..devices.controls import make_input_device
 from ..devices.display import Display
 from ..sim.connection import carla_session
 from ..sim.ego import EgoVehicle
+from ..sim.stepper import PIPELINE_DELAY_FRAMES, PipelinedStepper
+from ..sim.traffic import CityTraffic
 from .drive import (
     DisplaySystem,
     FrameStatsSystem,
     InputSystem,
     VehicleControlSystem,
     WorldStepSystem,
+    WorldWaitSystem,
 )
 from .loop import FramePacer, MainLoop
 from .state import DriveState, PhotodiodeSink
@@ -26,23 +30,32 @@ from .state import DriveState, PhotodiodeSink
 log = logging.getLogger(__name__)
 
 
-def run_free_drive(cfg: AppConfig, duration_s: float | None = None) -> str:
-    """Milestone M1: drive the map with no traffic and no events. Esc to stop."""
+def run_free_drive(cfg: AppConfig, duration_s: float | None = None, traffic: bool = True) -> str:
+    """Drive the map with traffic (M2) and no events. Esc to stop."""
     s = cfg.session
     state = DriveState()
-    photodiode = PhotodiodeSink(state)
+    # an event in loop frame k is simulated in CARLA step k, whose picture is collected
+    # in frame k + 1 and shown at the start of frame k + 2 (see the system order below)
+    photodiode = PhotodiodeSink(state, delay_frames=PIPELINE_DELAY_FRAMES + 1)
     sinks = MultiSink([ConsoleSink(), photodiode])
     ctx = LoopContext(clock=SimClock(), markers=sinks, dt_s=s.carla.fixed_delta_s)
     stats = FrameStatsSystem(target_fps=s.carla.target_fps)
 
     with carla_session(s.carla) as sim:
         ego = EgoVehicle.spawn(sim.world, sim.actors, s.ego, s.display)
+        if traffic:
+            CityTraffic.spawn(sim, s.traffic, ego.vehicle)
+        stepper = PipelinedStepper(sim.tick)
+        # Display first: right after the pacer's wait, so pictures appear at an even
+        # rhythm (drawing at the end of the frame made them uneven: 78% of frames
+        # within 1/29 s, measured 2026-12-07).
         systems = [
-            InputSystem(make_input_device(s.controls), state),
-            VehicleControlSystem(ego, state),
-            WorldStepSystem(sim, ego, state),
             DisplaySystem(Display(s.display, "shocksim - free drive"), state, photodiode),
             stats,
+            InputSystem(make_input_device(s.controls), state),
+            WorldWaitSystem(stepper, ego, state),
+            VehicleControlSystem(ego, state),
+            WorldStepSystem(stepper, ego, state),
         ]
         pacer = FramePacer(s.carla.fixed_delta_s)
         ctx.emit(markers.FREE_DRIVE_START)
@@ -57,5 +70,8 @@ def run_free_drive(cfg: AppConfig, duration_s: float | None = None) -> str:
         ctx.clock.sim_time_s,
         pacer.late_frames,
         "n/a" if stats.worst_fps == float("inf") else f"{stats.worst_fps:.1f}",
+    )
+    log.info(
+        "frame timing: %s", summarize(stats.frame_times_s, s.carla.smooth_threshold_fps).line()
     )
     return reason

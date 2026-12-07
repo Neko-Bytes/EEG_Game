@@ -29,11 +29,13 @@ class CarlaConfig:
     fixed_delta_s: float
     traffic_manager_port: int
     server_quality: Literal["Low", "Medium", "High", "Epic"]  # used by tools/start_carla.py
+    smooth_threshold_fps: float  # run log reports the share of frames at this rate or faster
 
     def validate(self) -> None:
         require(0 < self.port < 65536, "port: must be 1-65535")
         require(self.timeout_s > 0, "timeout_s: must be positive")
         require(0.005 <= self.fixed_delta_s <= 0.1, "fixed_delta_s: must be 0.005-0.1 (10-200 Hz)")
+        require(self.smooth_threshold_fps > 0, "smooth_threshold_fps: must be positive")
 
     @property
     def target_fps(self) -> float:
@@ -125,11 +127,46 @@ class EgoConfig:
 @dataclass(frozen=True)
 class TrafficConfig:
     vehicles: int
+    cyclists: int
     walkers: int
     seed: int
+    vehicle_types: list[str]  # CARLA base_type values: car, van, truck, bus, motorcycle
+    exclude_vehicles: list[str]  # blueprint name parts kept out of traffic (event vehicles)
+    min_spawn_distance_m: float  # nothing spawns closer to the driver's car than this
+    max_spawn_distance_m: float  # 0 = whole map; on large maps keep traffic near the driver
+    speed_difference_pct: float  # cars drive this % below the speed limit (negative = faster)
+    follow_distance_m: float
+    cyclist_speed_difference_pct: float
+    cyclist_lane_offset_m: float  # + = towards the right edge of the lane
+    hybrid_physics_radius_m: float  # 0 = off; cars further away skip full physics
+    walker_cross_factor: float  # share of pedestrians that cross roads (0-1)
+    walker_speed_min_mps: float
+    walker_speed_max_mps: float
+    walker_spawn_height_m: float  # spawn above the pavement; at ground level spawns collide
+    walker_settle_frames: int  # world steps between creating walker AIs and starting them
+    walker_search_draws: int  # random pavement points tried when looking for nearby ones
 
     def validate(self) -> None:
-        require(self.vehicles >= 0 and self.walkers >= 0, "vehicles/walkers must be >= 0")
+        for name in ("vehicles", "cyclists", "walkers"):
+            require(getattr(self, name) >= 0, f"{name}: must be >= 0")
+        require(len(self.vehicle_types) >= 1, "vehicle_types: list at least one type")
+        require(self.min_spawn_distance_m >= 0, "min_spawn_distance_m: must be >= 0")
+        require(
+            self.max_spawn_distance_m == 0 or self.max_spawn_distance_m > self.min_spawn_distance_m,
+            "max_spawn_distance_m: must be 0 (whole map) or above min_spawn_distance_m",
+        )
+        require(-100 < self.speed_difference_pct < 100, "speed_difference_pct: must be -100..100")
+        require(0 <= self.cyclist_speed_difference_pct < 100, "cyclist_speed_difference_pct: 0-100")
+        require(self.follow_distance_m >= 0, "follow_distance_m: must be >= 0")
+        require(self.hybrid_physics_radius_m >= 0, "hybrid_physics_radius_m: must be >= 0")
+        require(0 <= self.walker_cross_factor <= 1, "walker_cross_factor: must be 0-1")
+        require(
+            0 < self.walker_speed_min_mps <= self.walker_speed_max_mps,
+            "walker_speed_min_mps must be positive and not above walker_speed_max_mps",
+        )
+        require(self.walker_spawn_height_m >= 0, "walker_spawn_height_m: must be >= 0")
+        require(self.walker_settle_frames >= 1, "walker_settle_frames: must be at least 1")
+        require(self.walker_search_draws >= 1, "walker_search_draws: must be at least 1")
 
 
 @dataclass(frozen=True)
