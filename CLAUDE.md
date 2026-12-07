@@ -5,8 +5,14 @@ city (Town10HD) with a Logitech G923 on a monitor; scripted shock events fire at
 slots; every event onset is sent as an LSL marker to the ANT Neuro eego mylab recording.
 Sessions: baselines, 5 min practice, 3 x 10 min blocks, 0-5 surveys after each block.
 
-Read `docs/PROJECT_CONTEXT.md` first: decisions, hardware, milestones and open questions.
-Keep it updated when a decision or milestone status changes.
+Read `docs/PROJECT_CONTEXT.md` first (decisions, hardware, milestone status), then
+`docs/ROADMAP.md` (what to build next and when it counts as done). Keep both current.
+
+## You are the lead
+The owner works only with you here and does not relay to any other Claude. Decide technical
+questions yourself (ROADMAP has defaults for the open ones), write each decision in
+PROJECT_CONTEXT, and keep going. Ask the owner only for what a person must do or judge.
+Usual loop: `/start-session` → `/next` (build, verify, owner test, merge) → `/end-session`.
 
 ## The developer
 The owner is a beginner. Claude Code runs on the work PC (Windows 11, PowerShell, Git Bash
@@ -50,8 +56,25 @@ inventing CARLA procedures, but keep this repo's architecture rules below.
 - Update `docs/PROJECT_CONTEXT.md` when a decision or milestone status changes.
 
 ## Checks before every commit
-    ruff format . && ruff check . && pytest -q
+    ruff format . && ruff check . && pytest -q --tb=short
+Or hand them to the `checker` subagent, which returns only the failures.
 Tests must run without CARLA, pygame or pylsl installed (CI has none of them).
+
+## Working efficiently (quality first, then tokens)
+- Plan before code for anything over ~50 lines: list the files you'll touch and the "Done when"
+  checks, then build in small steps and run the tests after each one.
+- Read only what you need: start from the layout in README and use grep/glob before opening
+  whole files. Don't re-read files you just edited.
+- Keep noisy output out of the conversation: quiet flags (`-q`, `--tb=short`, `| tail -30`),
+  and the `log-analyst` subagent for run logs in `logs/`. CARLA questions: CARLA plugin skills
+  first, then the web.
+- Before opening a PR, ask the `reviewer` subagent to check the diff against these rules.
+- One milestone (or part) per conversation. After merging, tell the owner to type `/clear`.
+
+## Compact instructions
+When compacting, keep: the current branch and PR, the ROADMAP item and its unchecked
+"Done when" lines, decisions made this session, failing tests and their errors, and what the
+owner reported. Drop file contents that can be re-read.
 
 ## Data
 Never commit anything under `data/` (participant recordings). Claude is set not to read `data/`

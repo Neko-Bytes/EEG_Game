@@ -30,6 +30,8 @@ when a decision changes, update this file in the same pull request.
 - **No paid assets** unless essential.
 - **Branches** (2026-12-07): Claude merges its own PRs once checks pass and the owner has
   tried the change, then deletes the merged branch. Only `main` + open-PR branches stay.
+- **Claude Code on the PC is the lead** (2026-12-07): the owner works only with it and does not
+  report back to the cloud Claude. It decides technical questions using ROADMAP defaults.
 - **Claude Code runs on the work PC** in this repo, with CARLA's agentic plugin
   (`carla@carla-agentic-tools`).
 - **30 Hz at High quality** (2026-12-07): 60 fps at 1080p is not reachable on the RTX 5060 Ti
@@ -70,6 +72,7 @@ no event type twice in a row, types balanced; plan seeded by participant ID.
 - Repo is public; make private before recording participants.
 
 ## Links
+- Roadmap with "Done when" checks and defaults for open questions: `docs/ROADMAP.md`
 - Implementation plan (living doc): https://claude.ai/artifact/X2tG76Ri8P9xn4Fbsdg6KJ
 - Platform research: https://claude.ai/artifact/Xa8DMiJCnov2UJQy4EMqtT
 - Agentic CARLA docs: https://carla-ue5.readthedocs.io/en/latest/agent_skills/
