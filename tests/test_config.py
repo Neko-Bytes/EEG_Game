@@ -24,7 +24,7 @@ def _edit(cfg_dir: Path, fn) -> None:
 def test_repo_config_loads():
     cfg = load_config()
     assert cfg.session.carla.port == 2000
-    assert 59 < cfg.session.carla.target_fps < 61
+    assert 29 < cfg.session.carla.target_fps < 31  # 30 Hz: decided 2026-12-07
     assert "lead_brake" in cfg.session.schedule.event_types
 
 

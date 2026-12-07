@@ -7,7 +7,6 @@ Each object has one writer: InputSystem writes `control`, WorldStepSystem writes
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
 
 from ..core.markers import Marker, flashes_photodiode
 from ..devices.mapping import ControlInput
@@ -16,7 +15,7 @@ from ..devices.mapping import ControlInput
 @dataclass
 class DriveState:
     control: ControlInput = field(default_factory=ControlInput)
-    image: Any = None  # (height, width, 3) RGB numpy array from the driver camera
+    image: bytes | None = None  # driver camera, raw BGRA bytes (see sim/ego.py)
     speed_kmh: float = 0.0
     carla_frame: int = 0
     photodiode_on: bool = False

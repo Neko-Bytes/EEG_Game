@@ -14,13 +14,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 from ..config import ControlsConfig  # noqa: E402
-from .mapping import (  # noqa: E402
-    ControlInput,
-    apply_deadzone,
-    clamp,
-    pedal_fraction,
-    step_towards,
-)
+from .mapping import ControlInput, step_towards, wheel_input  # noqa: E402
 
 log = logging.getLogger(__name__)
 
@@ -90,7 +84,7 @@ class WheelControls:
         if chosen.get_numaxes() <= needed:
             raise RuntimeError(
                 f"{chosen.get_name()} has {chosen.get_numaxes()} axes but settings use axis "
-                f"{needed}; run tools/wheel_test.py and fix config/session.yaml"
+                f"{needed}; run tools/calibrate_wheel.py"
             )
         log.info("using wheel: %s", chosen.get_name())
         self._joystick = chosen
@@ -99,15 +93,7 @@ class WheelControls:
         _handle_window_events(self)
         js = self._joystick
         assert js is not None, "open() first"
-        c = self.cfg
-        steer = apply_deadzone(clamp(js.get_axis(c.steer_axis), -1.0, 1.0), c.steer_deadzone)
-        throttle = pedal_fraction(
-            js.get_axis(c.throttle_axis), c.pedal_released_value, c.pedal_pressed_value
-        )
-        brake = pedal_fraction(
-            js.get_axis(c.brake_axis), c.pedal_released_value, c.pedal_pressed_value
-        )
-        return ControlInput(steer=steer, throttle=throttle, brake=brake)
+        return wheel_input(js.get_axis, self.cfg)
 
     def close(self) -> None:
         if self._joystick is not None:

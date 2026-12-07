@@ -28,6 +28,7 @@ class CarlaConfig:
     map: str
     fixed_delta_s: float
     traffic_manager_port: int
+    server_quality: Literal["Low", "Medium", "High", "Epic"]  # used by tools/start_carla.py
 
     def validate(self) -> None:
         require(0 < self.port < 65536, "port: must be 1-65535")
@@ -58,22 +59,40 @@ class DisplayConfig:
 
 @dataclass(frozen=True)
 class ControlsConfig:
+    """Raw axis values come from tools/calibrate_wheel.py, which writes them into session.yaml."""
+
     device: Literal["g923", "keyboard"]
     steer_axis: int
     throttle_axis: int
     brake_axis: int
-    pedal_released_value: float
-    pedal_pressed_value: float
+    steer_center_value: float
+    steer_left_value: float  # raw value at full left lock
+    steer_right_value: float  # raw value at full right lock
+    wheel_range_deg: float  # G HUB Operating Range; must match what G HUB is set to
+    throttle_released_value: float
+    throttle_pressed_value: float
+    brake_released_value: float
+    brake_pressed_value: float  # raw value at the driver's emergency-stop press
+    throttle_gamma: float
+    brake_gamma: float
     steer_deadzone: float
     keyboard_steer_rate_per_s: float
 
     def validate(self) -> None:
         for name in ("steer_axis", "throttle_axis", "brake_axis"):
             require(getattr(self, name) >= 0, f"{name}: must be >= 0")
+        for pedal in ("throttle", "brake"):
+            require(
+                getattr(self, f"{pedal}_released_value") != getattr(self, f"{pedal}_pressed_value"),
+                f"{pedal}_released_value and {pedal}_pressed_value must differ",
+            )
         require(
-            self.pedal_released_value != self.pedal_pressed_value,
-            "pedal_released_value and pedal_pressed_value must differ",
+            self.steer_left_value != self.steer_center_value != self.steer_right_value,
+            "steer_left_value, steer_center_value and steer_right_value must differ",
         )
+        for name in ("throttle_gamma", "brake_gamma"):
+            require(0.2 <= getattr(self, name) <= 5, f"{name}: must be 0.2-5 (1 = linear)")
+        require(180 <= self.wheel_range_deg <= 1080, "wheel_range_deg: must be 180-1080")
         require(0 <= self.steer_deadzone < 0.5, "steer_deadzone: must be 0-0.5")
         require(self.keyboard_steer_rate_per_s > 0, "keyboard_steer_rate_per_s: must be positive")
 
@@ -87,8 +106,11 @@ class EgoConfig:
     camera_y_m: float
     camera_z_m: float
     camera_pitch_deg: float
+    max_steer_angle_deg: float  # front road-wheel angle at full lock (real cars ~30-40)
+    steer_reduction_at_speed: bool  # false = same steering at every speed (1:1 with the wheel)
 
     def validate(self) -> None:
+        require(10 <= self.max_steer_angle_deg <= 80, "max_steer_angle_deg: must be 10-80")
         require(self.blueprint.startswith("vehicle."), "blueprint: must start with 'vehicle.'")
         require(self.spawn_point >= 0, "spawn_point: must be >= 0")
         parts = self.color.split(",")
@@ -197,3 +219,35 @@ def load_config(config_dir: Path | None = None) -> AppConfig:
         if not isinstance(params, dict):
             raise ConfigError(f"{events_path.name}: {name}: expected a mapping of parameters")
     return AppConfig(session=session, events=events_raw)
+
+
+def set_yaml_values(text: str, section: str, values: dict[str, Any]) -> str:
+    """Replace `key: value` lines inside one top-level section of a YAML file, keeping
+    comments and layout. Used by tools/calibrate_wheel.py to save measured values.
+
+    Raises ConfigError if the section or a key is missing (nothing is added silently).
+    """
+    lines = text.splitlines(keepends=True)
+    try:
+        start = next(i for i, ln in enumerate(lines) if ln.rstrip() == f"{section}:")
+    except StopIteration:
+        raise ConfigError(f"section {section!r} not found") from None
+    end = next(
+        (i for i in range(start + 1, len(lines)) if lines[i][:1] not in (" ", "\n", "\r", "#")),
+        len(lines),
+    )
+    missing = dict(values)
+    for i in range(start + 1, end):
+        stripped = lines[i].lstrip(" ")
+        indent = lines[i][: len(lines[i]) - len(stripped)]
+        key, sep, rest = stripped.partition(":")
+        if not sep or key not in missing:
+            continue
+        old_value, hash_, comment = rest.partition("#")
+        new_value = str(missing.pop(key))
+        pad = " " * max(1, len(old_value) - len(new_value) - 1) if hash_ else ""
+        newline = "\n" if lines[i].endswith("\n") else ""
+        lines[i] = f"{indent}{key}: {new_value}{pad}{hash_}{comment.rstrip()}{newline}"
+    if missing:
+        raise ConfigError(f"{section}: keys not found: {sorted(missing)}")
+    return "".join(lines)
