@@ -1,0 +1,53 @@
+# Session settings. Every tunable number lives here or in events.yaml, never in code.
+# Units are in the key names: _s = seconds, _m = metres, _px = pixels, _deg = degrees.
+
+carla:
+  host: localhost          # use the work PC's IP address when running from the laptop
+  port: 2000
+  timeout_s: 20.0
+  map: Town10HD            # matched against the server's map list (e.g. Town10HD_Opt)
+  fixed_delta_s: 0.0166667 # one simulation step = one frame at 60 Hz
+  traffic_manager_port: 8000
+
+display:
+  width_px: 1920
+  height_px: 1080
+  fullscreen: true
+  fov_deg: 90.0
+  photodiode_enabled: true
+  photodiode_size_px: 60
+  photodiode_corner: bottom_right   # top_left | top_right | bottom_left | bottom_right
+
+controls:
+  device: g923             # g923 | keyboard
+
+traffic:
+  vehicles: 40
+  walkers: 60
+  seed: 1
+
+session:
+  baseline_eyes_closed_s: 120
+  baseline_eyes_open_s: 120
+  practice_s: 300
+  blocks: 3
+  block_s: 600
+
+schedule:
+  slots_per_block: 6       # event slots on the route per block
+  catch_per_block: 1       # of those, how many are harmless look-alikes
+  min_gap_s: 60            # an event is skipped if the last onset was closer than this
+  event_types:
+    - lead_brake
+    - ped_dash
+    - cyclist_swerve
+    - red_light
+    - cut_in
+    - oncoming_drift
+    - ambulance
+    - door_open
+
+recording:
+  lsl: true
+  csv: true
+  data_dir: data
