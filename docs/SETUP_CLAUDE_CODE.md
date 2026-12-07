@@ -7,6 +7,8 @@ Do these once, in order. Use **PowerShell** (Start menu -> "Terminal" or "PowerS
    its Git Bash in the background for commands; you keep typing in PowerShell.
 2. **Python 3.12**: https://www.python.org/downloads/ (tick "Add python.exe to PATH").
 3. **Node.js LTS**: https://nodejs.org (needed by CARLA's MCP server).
+3b. **GitHub CLI**: https://cli.github.com, then run `gh auth login` once (GitHub.com, HTTPS,
+    login with a web browser). This lets Claude open pull requests for you.
 4. **CARLA 1.0** unzipped to `C:\CARLA`, NVIDIA driver 570+, Logitech G HUB, LabRecorder,
    eego software with LSL options on (see README section 1).
 
@@ -54,6 +56,20 @@ Run `/mcp` to confirm the `carla` server shows as connected.
 > Read docs/PROJECT_CONTEXT.md. Install the CARLA Python package from C:\CARLA into .venv,
 > start CARLA, run tools/check_setup.py and fix anything that fails. Then help me run
 > tools/wheel_test.py and set the G923 axes in config/session.yaml.
+
+## Daily use
+```powershell
+cd C:\EEG_Game
+claude
+```
+Then type `/start-session`. Claude catches up from the work log, syncs with GitHub and proposes
+the next step. When you stop for the day, type `/end-session`: it runs the checks, writes the
+work log, pushes a branch and opens a pull request you can review on GitHub.
+
+The repo's `.claude/settings.json` already allows routine commands (python, pytest, git commit)
+without asking, always asks before pushing, and blocks force-pushes, pushes to `main` and reading
+participant data. The first time you open the folder, accept the "trust this folder" prompt so
+these settings apply.
 
 ## Tips
 - Claude asks before running commands or editing files. Read the request, then allow.
