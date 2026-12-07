@@ -15,6 +15,8 @@ when a decision changes, update this file in the same pull request.
 - Logitech G923 wheel + pedals (G HUB, PC mode).
 - EEG: ANT Neuro eego mylab. Supports LSL in both directions: "Enable LSL EEG streaming" and
   "Network Events" (string or int32 markers). Recording with LabRecorder (XDF).
+- CARLA 1.0 server: `C:\Users\EEG-Game\Downloads\CARLA_1.0\Carla-1.0-Win64-Shipping\CarlaUnreal.exe`
+  (CARLA_ROOT = that `Carla-1.0-Win64-Shipping` folder). NVIDIA driver 610.88.
 - Photodiode on the screen corner square to measure display delay (input route still open).
 
 ## Decisions made (Dec 2026)

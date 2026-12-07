@@ -23,15 +23,15 @@ controls:
   device: g923             # g923 | keyboard
   # Wheel axes: find the numbers with `python tools/wheel_test.py`
   steer_axis: 0
-  throttle_axis: 2
-  brake_axis: 3
+  throttle_axis: 1
+  brake_axis: 2
   pedal_released_value: 1.0   # raw axis value with the pedal up
   pedal_pressed_value: -1.0   # raw axis value with the pedal fully down
   steer_deadzone: 0.01
   keyboard_steer_rate_per_s: 2.5   # how fast A/D steering moves (full lock per 0.4 s)
 
 ego:
-  blueprint: vehicle.lincoln.mkz_2020   # tools/check_setup.py lists alternatives if missing
+  blueprint: vehicle.lincoln.mkz        # tools/check_setup.py lists alternatives if missing
   spawn_point: 0                         # index into the map's spawn points
   color: "20,20,20"                      # R,G,B
   # Driver-eye camera, relative to the car's centre (x forward, y right, z up)
