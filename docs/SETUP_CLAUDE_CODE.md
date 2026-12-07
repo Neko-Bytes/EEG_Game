@@ -23,7 +23,20 @@ you set the wheel axes. It asks before installing anything. The full procedure i
 cd C:\EEG_Game
 claude
 ```
-Type `/start-session` to begin and `/end-session` to finish (checks, work log, pull request).
+1. Type `/start-session`. Claude catches up, tidies branches and carries on with the next item.
+2. Or type `/next` (or just say "build M2") to go straight to the next piece of work.
+3. Claude asks you only for things a person must do: drive, look, listen, approve a push.
+4. When a piece is merged, type `/clear` before the next one. A fresh conversation keeps
+   Claude sharp and uses far fewer tokens. Everything it needs is in the repo docs.
+5. `/end-session` when you stop for the day (checks, work log, PR).
 
-The repo's `.claude/settings.json` allows routine commands without asking, always asks before
-pushing, and blocks force-pushes and pushes to `main`.
+Good to know:
+- `/usage` shows how much you have used. `/context` shows what fills the conversation.
+- Pick the model once at the start (`/model`) and leave it. Changing mid-conversation costs more.
+- Press Esc to stop Claude if it heads the wrong way; `/rewind` undoes the last steps.
+- Helpers Claude uses by itself: `checker` (runs tests, reports only failures), `log-analyst`
+  (reads run logs), `reviewer` (checks a change before the PR). They live in `.claude/agents/`.
+
+The repo's `.claude/settings.json` allows routine commands without asking, asks before
+pushing (choose "always allow" for `git push` on the PC if you want fewer prompts), and blocks
+force-pushes and pushes to `main`.

@@ -8,7 +8,8 @@ Do these in order:
 1. Never work on `main`. If changes are on `main`, create a branch named after the milestone or fix
    (for example `m2-traffic` or `fix-wheel-axes`) and move them there.
 2. Run `ruff format .`, `ruff check .` and `pytest -q`. Fix failures before going on.
-3. Add an entry at the top of `docs/WORKLOG.md` (below the intro): today's date, branch/PR,
+3. If a ROADMAP item was finished, tick its "Done when" lines in `docs/ROADMAP.md`.
+   Add an entry at the top of `docs/WORKLOG.md` (below the intro): today's date, branch/PR,
    what changed, what was tested on this PC (exact command and result: frame rate, PASS/FAIL,
    what the owner reported), and open problems. Facts only.
 4. If a decision or milestone status changed, update `docs/PROJECT_CONTEXT.md`.
@@ -24,4 +25,4 @@ Do these in order:
    merged (`git branch -d <name>`), and delete any leftover merged branch on GitHub with
    `git push origin --delete <name>`. Never delete `main` or a branch with an open PR.
 8. Tell the owner in 3 lines: what was done, the PR link (merged or waiting, and why), and what is
-   next.
+   next. Suggest `/clear` before starting the next piece of work (it keeps token use low).

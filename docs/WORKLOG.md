@@ -4,6 +4,18 @@ Newest first. Every work session adds an entry: date, branch/PR, what changed, w
 tested on the work PC and the result, problems left open. Keep entries short and factual so
 anyone (or any AI session) can see what happened and revert a change if needed.
 
+## 2026-12-07 · branch claude-workflow (cloud Claude session)
+- Claude Code on the PC is now the lead; the owner no longer reports back to the cloud Claude.
+- Added `docs/ROADMAP.md`: M2-M6 steps, "Done when" checks, defaults for open questions.
+- Added `/next` skill (plan, build in tested steps, owner test, review, merge, log) and three
+  subagents in `.claude/agents/`: checker (haiku), log-analyst (haiku), reviewer (sonnet).
+- CLAUDE.md: "You are the lead", "Working efficiently" and compact instructions;
+  start-session tidies branches and continues into /next; end-session ticks ROADMAP.
+- Not changed: settings.json still asks before `git push` (a cloud session may not widen
+  permissions); the owner can pick "always allow" on the PC.
+- Old merged branches on GitHub (m0-foundation, m1-drive, setup-pc-skill, setup-pc-results,
+  driving-feel, branch-cleanup) are deleted by the PC at the next /start-session.
+
 ## 2026-12-07 · branch branch-cleanup (cloud Claude session)
 - Merged PR #5 (driving feel) after owner's test drive. Rule added: Claude merges its own PRs
   once checks pass and the owner has tried the change, then deletes merged branches
