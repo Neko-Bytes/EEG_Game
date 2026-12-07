@@ -2,6 +2,9 @@
 data/*
 !data/.gitkeep
 
+# Run logs and debug output
+logs/
+
 # Python
 __pycache__/
 *.py[cod]

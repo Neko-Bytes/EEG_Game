@@ -49,4 +49,6 @@ inventing CARLA procedures, but keep this repo's architecture rules below.
 Tests must run without CARLA, pygame or pylsl installed (CI has none of them).
 
 ## Data
-Never commit anything under `data/` (participant recordings). The repo may be public.
+Never commit anything under `data/` (participant recordings). Claude is set not to read `data/`
+(see `.claude/settings.json`); put program run logs and debug output in `logs/` instead.
+Both folders are git-ignored. The repo may be public.
