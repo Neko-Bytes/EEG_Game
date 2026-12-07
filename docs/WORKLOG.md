@@ -4,6 +4,14 @@ Newest first. Every work session adds an entry: date, branch/PR, what changed, w
 tested on the work PC and the result, problems left open. Keep entries short and factual so
 anyone (or any AI session) can see what happened and revert a change if needed.
 
+## 2026-12-07 · branch branch-cleanup (cloud Claude session)
+- Merged PR #5 (driving feel) after owner's test drive. Rule added: Claude merges its own PRs
+  once checks pass and the owner has tried the change, then deletes merged branches
+  (CLAUDE.md, end-session skill, settings.json allows `gh pr merge` and branch deletes).
+- Merged branches m0-foundation, m1-drive, setup-pc-skill, setup-pc-results, driving-feel
+  still exist on GitHub (the cloud session cannot delete branches); the PC session deletes
+  them at its next /end-session.
+
 ## 2026-12-07 · branch driving-feel (stacked on setup-pc-results)
 - 30 Hz simulation (was 60 Hz target at 15 fps = world 4x slower than real time).
 - `tools/start_carla.py`: CARLA offscreen, quality from `carla.server_quality` (High).

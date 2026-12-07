@@ -39,6 +39,11 @@ inventing CARLA procedures, but keep this repo's architecture rules below.
 
 ## Change history (so every change can be checked and undone)
 - Never commit straight to `main`. One branch and one pull request per milestone or fix.
+- The owner allows Claude to merge its own PRs once checks pass and the owner has tried the
+  change on the PC (or it needs no PC test, like docs). Merge with
+  `gh pr merge <n> --merge --delete-branch`; never squash or rebase (keeps history revertable).
+- Keep GitHub tidy: after a merge, delete the merged branch on GitHub and locally
+  (`git branch -d`, `git fetch --prune`). Only `main` and branches with an open PR should exist.
 - Small commits with clear messages; never rewrite or force-push history.
 - At the end of every work session, add an entry at the top of `docs/WORKLOG.md`: date,
   branch/PR, what changed, what was tested on the PC and the result, open problems.
