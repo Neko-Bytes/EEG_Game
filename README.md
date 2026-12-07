@@ -39,7 +39,16 @@ If the wheel is not in that folder, search the CARLA folder for `carla-*.whl`.
 
 ## 2. Check the setup
 
-Start CARLA (double-click the `.exe` in `C:\CARLA`), wait for the city to appear, then:
+Start CARLA with the study's settings (no preview window, quality from `session.yaml`).
+It waits until the city has loaded. `CARLA_ROOT` must point at the CARLA folder
+(or pass `--root <folder>`):
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python tools/start_carla.py
+```
+
+Then:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -66,15 +75,18 @@ This prints which event happens in which slot of each block and saves it to
 
 ## 4. Drive (milestone M1)
 
-First find the wheel's axis numbers (only needed once):
+First, in Logitech G HUB set the G923 to Operating Range 900, Sensitivity 50 and
+Centering Spring on. Then calibrate the wheel (once per PC, or after changing G HUB):
 
 ```powershell
-python tools/wheel_test.py
+python tools/calibrate_wheel.py
 ```
 
-Turn the wheel and press each pedal. If the `steer`, `throttle` and `brake` labels sit
-on the wrong axes, or "mapped" shows the pedals backwards, change the `controls:` values
-in `config/session.yaml`.
+It goes one step at a time (full left, full right, centre, each pedal down and up) and
+waits for a wheel button or Enter at each step. The brake step records your
+emergency-stop press as 100% brake. A test screen at the end shows what the car will get;
+Enter saves the values into `config/session.yaml`. (`tools/wheel_test.py` shows the raw
+axes if you only want to look.)
 
 Then, with CARLA running:
 
@@ -85,11 +97,8 @@ python -m shocksim drive --keyboard   # W/S/A/D or arrow keys, no wheel needed
 ```
 
 Press **Esc** to stop. Every 10 seconds the terminal prints the frame rate; it should
-stay at 60. The camera position (`ego:` in `session.yaml`) can be tuned so the view
-sits at the driver's eyes.
-
-Tip: CARLA's own window also renders the city, which costs GPU time. If the frame rate
-drops, start CARLA with the `-RenderOffScreen` option; the driver view still works.
+stay at 30 (the simulation runs at 30 Hz so the world moves at real-time speed). The camera
+position (`ego:` in `session.yaml`) can be tuned so the view sits at the driver's eyes.
 
 ## Project layout
 

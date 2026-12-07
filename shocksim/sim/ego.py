@@ -47,14 +47,15 @@ def flat_steering_curve(curve: list[tuple[float, float]]) -> list[tuple[float, f
     return [(speed, 1.0) for speed, _ in curve] or [(0.0, 1.0)]
 
 
-def apply_steering(vehicle: Any, ego: EgoConfig) -> None:
-    """Set the front road-wheel angle at full lock and, if asked, remove CARLA's
-    steering reduction at speed, so the car follows the wheel 1:1."""
+def apply_handling(vehicle: Any, ego: EgoConfig) -> None:
+    """Set the front road-wheel angle at full lock and the brake strength and, if asked,
+    remove CARLA's steering reduction at speed, so the car follows the wheel 1:1."""
     import carla
 
     pc = vehicle.get_physics_control()
     wheels = list(pc.wheels)
     for w in wheels:
+        w.max_brake_torque = ego.max_brake_torque_nm
         if w.max_steer_angle > 0:  # only the steered (front) wheels
             w.max_steer_angle = ego.max_steer_angle_deg
     pc.wheels = wheels
@@ -63,9 +64,10 @@ def apply_steering(vehicle: Any, ego: EgoConfig) -> None:
         pc.steering_curve = [carla.Vector2D(x, y) for x, y in points]
     vehicle.apply_physics_control(pc)
     log.info(
-        "steering: %.0f deg at full lock, reduction at speed %s",
+        "handling: steering %.0f deg at full lock, reduction at speed %s, brakes %.0f Nm",
         ego.max_steer_angle_deg,
         "on" if ego.steer_reduction_at_speed else "off",
+        ego.max_brake_torque_nm,
     )
 
 
@@ -94,7 +96,7 @@ class EgoVehicle:
         if ego.spawn_point >= len(spawn_points):
             raise IndexError(f"spawn_point {ego.spawn_point} too high; map has {len(spawn_points)}")
         vehicle = actors.add(world.spawn_actor(bp, spawn_points[ego.spawn_point]))
-        apply_steering(vehicle, ego)
+        apply_handling(vehicle, ego)
 
         cam_bp = library.find("sensor.camera.rgb")
         cam_bp.set_attribute("image_size_x", str(display.width_px))

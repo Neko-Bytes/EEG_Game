@@ -28,16 +28,16 @@ controls:
   steer_axis: 0
   throttle_axis: 1
   brake_axis: 2
-  steer_center_value: 0.0
+  steer_center_value: -0.0003
   steer_left_value: -1.0         # raw axis value at full left lock
   steer_right_value: 1.0         # raw axis value at full right lock
   wheel_range_deg: 900.0         # must match G HUB > Operating Range
   throttle_released_value: 1.0
   throttle_pressed_value: -1.0
   brake_released_value: 1.0
-  brake_pressed_value: -1.0      # raw value at an emergency-stop press (full brake)
+  brake_pressed_value: -0.7969   # raw value at an emergency-stop press (full brake)
   throttle_gamma: 1.0            # 1 = linear; below 1 = stronger early in the pedal travel
-  brake_gamma: 1.0
+  brake_gamma: 0.7               # half pedal = ~60% brake; owner found linear too weak
   steer_deadzone: 0.0
   keyboard_steer_rate_per_s: 2.5   # how fast A/D steering moves (full lock per 0.4 s)
 
@@ -54,6 +54,9 @@ ego:
   # steering ratio is 12.5:1, like a real sedan. CARLA's default is 70 deg (6.4:1, twitchy).
   max_steer_angle_deg: 36.0
   steer_reduction_at_speed: false   # true = CARLA's default (up to 30% less steering at speed)
+  # Brakes: 1500 Nm per wheel = ~1.0 g at full brake (50->0 km/h in ~9 m), like a modern car.
+  # CARLA's default 1000 Nm gave only 0.72 g and felt weak (owner test 2026-12-07).
+  max_brake_torque_nm: 1500.0
 
 traffic:
   vehicles: 40

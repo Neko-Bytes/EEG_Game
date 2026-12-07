@@ -108,9 +108,11 @@ class EgoConfig:
     camera_pitch_deg: float
     max_steer_angle_deg: float  # front road-wheel angle at full lock (real cars ~30-40)
     steer_reduction_at_speed: bool  # false = same steering at every speed (1:1 with the wheel)
+    max_brake_torque_nm: float  # per wheel at full brake
 
     def validate(self) -> None:
         require(10 <= self.max_steer_angle_deg <= 80, "max_steer_angle_deg: must be 10-80")
+        require(200 <= self.max_brake_torque_nm <= 5000, "max_brake_torque_nm: must be 200-5000")
         require(self.blueprint.startswith("vehicle."), "blueprint: must start with 'vehicle.'")
         require(self.spawn_point >= 0, "spawn_point: must be >= 0")
         parts = self.color.split(",")

@@ -47,6 +47,8 @@ def test_wheel_input_uses_per_pedal_calibration():
         load_config().session.controls,
         brake_released_value=1.0,
         brake_pressed_value=-0.1,  # a firm press on the stiff brake = 100%
+        brake_gamma=1.0,
+        steer_center_value=0.0,
         steer_deadzone=0.0,
     )
     axes = {c.steer_axis: 0.0, c.throttle_axis: 1.0, c.brake_axis: -0.1}
