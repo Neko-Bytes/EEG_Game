@@ -43,6 +43,19 @@ when a decision changes, update this file in the same pull request.
   `tools/calibrate_wheel.py`. Car's interior steering wheel does not turn (CARLA limit;
   owner chose to leave it).
 
+- **Map: Town10HD** (2026-12-07, measured): the owner wanted the biggest map. Town12
+  (10 x 10 km) and Town15 run at ~21 fps with traffic (47 ms per frame, CPU-bound: Medium
+  quality gives the same), so they fail the 29+ fps rule. Town10HD with full traffic: 30 fps,
+  99.6-99.8% of frames at 29+ fps. Combining maps into one needs a source build (no);
+  a different map per block is possible only once a second map holds 30 fps.
+- **Pipelined world step** (2026-12-07): CARLA simulates step k+1 while rendering the
+  picture of step k (`sim/stepper.py`). Full traffic: 45 ms -> 26 ms per frame. Cost: one
+  frame (33 ms) more between wheel and screen. Events reach the screen 2 loop frames after
+  they act; the photodiode square is delayed by the same 2 frames.
+- **Traffic** (2026-12-07): 40 cars/vans/trucks/buses/motorbikes, 6 cyclists, 60
+  pedestrians on Town10HD, seeded; ambulance, fire truck and police car kept for events.
+  CARLA 1.0's Traffic Manager has no dormant-vehicle respawn (only matters on large maps).
+
 ## Planned events (no custom animation needed)
 lead_brake, ped_dash (walker runs out from behind a parked vehicle), cyclist_swerve, red_light
 (car runs a red light), cut_in, oncoming_drift, ambulance (siren played by our audio, CARLA has
@@ -58,14 +71,15 @@ no event type twice in a row, types balanced; plan seeded by participant ID.
 |---|------|--------|
 | M0 | Foundation: config, markers, schedule, loop, event base, setup check | done: PR #1 |
 | M1 | Free drive with G923, driver camera, display, photodiode square | done: PR #2, #4 (PC setup), #5 (driving feel; tested 30 fps, owner OK) |
-| M2 | Traffic, walkers, cyclists, recorded route with arrows, engine sound | next |
+| M2 | Traffic, walkers, cyclists, recorded route with arrows, engine sound | in progress: m2a traffic + map check (PR pending); m2b route + arrows; m2c engine sound |
 | M3 | Event framework in use + first events + event sandbox tool | |
 | M4 | LSL markers and telemetry, photodiode timing test | |
 | M5 | Remaining events, sounds, scheduler wiring, baselines, blocks, surveys | |
 | M6 | Force feedback, tuning, pilot, analysis starter | |
 
 ## Open questions
-- Map size: Town10HD loops repeat over 30 min; try Town12/Town13 in M2?
+- Map size: decided Town10HD (see Decisions). The route in M2b should visit as many
+  different streets as possible.
 - Navigation: on-screen arrows (planned) or spoken directions?
 - Photodiode input: eego AUX channel or Arduino LSL stream?
 - Baseline lengths: 2 min each or 30 s?
