@@ -1,0 +1,15 @@
+# Numbers for each shock event, keyed by the event's registered name.
+# Each event class declares a Params dataclass; unknown or missing keys stop the program at start.
+# Events are implemented from milestone M3 on; entries for events not built yet are ignored.
+
+lead_brake:
+  lead_gap_m: 25.0            # distance the lead car keeps ahead before braking
+  trigger_gap_m: 18.0         # brake when the gap shrinks to this
+  brake_strength: 1.0         # 0..1
+  timeout_s: 15.0
+
+ped_dash:
+  arm_distance_m: 150.0       # spawn the hidden walker this far before the slot
+  trigger_distance_m: 25.0    # walker starts running when the car is this close
+  walker_speed_mps: 3.5
+  timeout_s: 15.0

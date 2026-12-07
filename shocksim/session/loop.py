@@ -1,0 +1,98 @@
+"""The one main loop. It owns time; nothing else advances the clock.
+
+Each frame runs every system's tick() in the listed order, then advances the
+clock by one fixed step. Typical order (wired in session/runner.py):
+
+    input -> control -> world step -> events -> display -> audio -> recording
+
+Teardown always runs, in reverse order, even after an error or Ctrl+C, and a
+failing teardown does not stop the others.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable, Sequence
+
+from .systems import LoopContext, System
+
+log = logging.getLogger(__name__)
+
+
+class FramePacer:
+    """Sleeps so frames are shown at real-time speed (CARLA sync mode does not wait)."""
+
+    def __init__(self, dt_s: float, clock: Callable[[], float] = time.perf_counter) -> None:
+        self.dt_s = dt_s
+        self._clock = clock
+        self._next: float | None = None
+        self.late_frames = 0
+
+    def wait(self) -> None:
+        now = self._clock()
+        if self._next is None:
+            self._next = now + self.dt_s
+            return
+        remaining = self._next - now
+        if remaining > 0:
+            time.sleep(remaining)
+            self._next += self.dt_s
+        else:
+            self.late_frames += 1
+            # fell behind: resync instead of rushing to catch up
+            self._next = now + self.dt_s
+
+
+class MainLoop:
+    def __init__(
+        self,
+        systems: Sequence[System],
+        ctx: LoopContext,
+        pacer: FramePacer | None = None,
+    ) -> None:
+        names = [s.name for s in systems]
+        if len(set(names)) != len(names):
+            raise ValueError(f"system names must be unique: {names}")
+        self.systems = list(systems)
+        self.ctx = ctx
+        self.pacer = pacer
+
+    def run(self, max_frames: int | None = None, duration_s: float | None = None) -> str:
+        """Run until a system requests a stop, or a frame/time limit is hit.
+
+        Returns the stop reason.
+        """
+        ctx = self.ctx
+        started: list[System] = []
+        try:
+            for system in self.systems:
+                system.setup(ctx)
+                started.append(system)
+
+            start_frame = ctx.clock.frame
+            start_time = ctx.clock.sim_time_s
+            while not ctx.stopping:
+                for system in self.systems:
+                    system.tick(ctx)
+                ctx.clock.advance(ctx.dt_s)
+                if max_frames is not None and ctx.clock.frame - start_frame >= max_frames:
+                    ctx.request_stop("max_frames")
+                elapsed_s = ctx.clock.sim_time_s - start_time
+                if duration_s is not None and elapsed_s >= duration_s - 1e-9:
+                    ctx.request_stop("duration")
+                if self.pacer is not None and not ctx.stopping:
+                    self.pacer.wait()
+        except KeyboardInterrupt:
+            ctx.request_stop("keyboard_interrupt")
+            raise
+        except Exception as exc:
+            ctx.request_stop(f"error: {exc}")
+            raise
+        finally:
+            for system in reversed(started):
+                try:
+                    system.teardown(ctx)
+                except Exception:
+                    log.exception("teardown of %s failed", system.name)
+        return ctx.stop_reason or "stopped"

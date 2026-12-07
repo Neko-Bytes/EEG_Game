@@ -1,0 +1,7 @@
+# Runtime packages for the work PC.
+# The `carla` package is NOT listed here: install the wheel that ships inside
+# the CARLA 1.0 folder (see README), so it always matches the server version.
+pyyaml>=6.0
+numpy>=1.26
+pygame>=2.5
+pylsl>=1.16
