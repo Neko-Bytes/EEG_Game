@@ -14,7 +14,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install (no CARLA, pygame or LSL needed for tests)
-        run: pip install pyyaml pytest ruff
+        run: pip install pyyaml numpy pytest ruff
       - name: Lint
         run: ruff check . && ruff format --check .
       - name: Tests

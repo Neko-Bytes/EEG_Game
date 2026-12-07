@@ -1,7 +1,8 @@
 """Command line entry point.
 
     python -m shocksim plan --participant P01      # make and save the event plan
-    python -m shocksim run  --participant P01      # run a session (from milestone M1)
+    python -m shocksim drive [--keyboard] [--windowed] [--minutes 10]   # free drive (M1)
+    python -m shocksim run  --participant P01      # full session (from milestone M5)
 
 For checking the PC setup, run:  python tools/check_setup.py
 """
@@ -39,9 +40,31 @@ def _plan(args: argparse.Namespace) -> int:
     return 0
 
 
+def _drive(args: argparse.Namespace) -> int:
+    cfg = load_config(args.config_dir)
+    if args.keyboard:
+        from dataclasses import replace
+
+        cfg = replace(
+            cfg,
+            session=replace(cfg.session, controls=replace(cfg.session.controls, device="keyboard")),
+        )
+    if args.windowed:
+        from dataclasses import replace
+
+        cfg = replace(
+            cfg,
+            session=replace(cfg.session, display=replace(cfg.session.display, fullscreen=False)),
+        )
+    from .session.runner import run_free_drive  # needs carla + pygame, so imported here
+
+    run_free_drive(cfg, duration_s=args.minutes * 60 if args.minutes else None)
+    return 0
+
+
 def _run(args: argparse.Namespace) -> int:
     load_config(args.config_dir)  # fail fast on bad settings
-    print("Driving sessions arrive in milestone M1. For now try: python -m shocksim plan")
+    print("Full sessions arrive in milestone M5. For now try: python -m shocksim drive")
     return 2
 
 
@@ -58,6 +81,12 @@ def main(argv: list[str] | None = None) -> int:
     p_plan.add_argument("--participant", required=True)
     p_plan.add_argument("--overwrite", action="store_true")
     p_plan.set_defaults(func=_plan)
+
+    p_drive = sub.add_parser("drive", parents=[common], help="free drive, no events (M1)")
+    p_drive.add_argument("--keyboard", action="store_true", help="use the keyboard, not the wheel")
+    p_drive.add_argument("--windowed", action="store_true", help="window instead of full screen")
+    p_drive.add_argument("--minutes", type=float, default=None, help="stop after this long")
+    p_drive.set_defaults(func=_drive)
 
     p_run = sub.add_parser("run", parents=[common], help="run a session")
     p_run.add_argument("--participant", required=True)

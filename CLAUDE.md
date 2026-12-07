@@ -16,7 +16,8 @@ milestone and explain them in plain language.
    so modules stay importable without CARLA.
 3. Only `shocksim/devices/` imports pygame. Only `shocksim/recording/` imports pylsl.
 4. `events/` may use core and sim, never devices, recording or session.
-5. `session/` wires everything together; nothing imports session.
+5. `session/` wires everything together; nothing imports session. Any layer may import
+   `shocksim/config.py` (pure dataclasses).
 6. No magic numbers: tunables go in `config/*.yaml` with the unit in the key name
    (`_s`, `_m`, `_px`, `_deg`, `_mps`) and a typed dataclass field in `config.py`
    or the event's `Params`.

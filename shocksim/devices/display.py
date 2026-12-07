@@ -1,0 +1,71 @@
+"""The participant's screen: the driver camera full screen, a speed readout, and the
+photodiode square used to measure display delay."""
+
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+import numpy as np  # noqa: E402
+import pygame  # noqa: E402
+
+from ..config import DisplayConfig  # noqa: E402
+
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+
+
+def photodiode_rect(cfg: DisplayConfig) -> tuple[int, int, int, int]:
+    """(x, y, w, h) of the photodiode square in the configured corner."""
+    s = cfg.photodiode_size_px
+    x = 0 if cfg.photodiode_corner.endswith("left") else cfg.width_px - s
+    y = 0 if cfg.photodiode_corner.startswith("top") else cfg.height_px - s
+    return (x, y, s, s)
+
+
+class Display:
+    def __init__(self, cfg: DisplayConfig, title: str = "shocksim") -> None:
+        self.cfg = cfg
+        self.title = title
+        self._screen: pygame.Surface | None = None
+        self._font: pygame.font.Font | None = None
+        self._pd_rect = pygame.Rect(*photodiode_rect(cfg))
+
+    def open(self) -> None:
+        pygame.init()
+        flags = pygame.HWSURFACE | pygame.DOUBLEBUF
+        if self.cfg.fullscreen:
+            flags |= pygame.FULLSCREEN
+        size = (self.cfg.width_px, self.cfg.height_px)
+        try:
+            self._screen = pygame.display.set_mode(size, flags, vsync=1)
+        except pygame.error:  # vsync is not available in every display mode
+            self._screen = pygame.display.set_mode(size, flags)
+        pygame.display.set_caption(self.title)
+        pygame.mouse.set_visible(False)
+        self._font = pygame.font.SysFont("arial", 36, bold=True)
+
+    def draw(self, rgb: np.ndarray | None, speed_kmh: float, photodiode_on: bool) -> None:
+        screen = self._screen
+        assert screen is not None, "open() first"
+        if rgb is None:
+            screen.fill(BLACK)
+        else:
+            # pygame wants (width, height, 3); camera arrays are (height, width, 3)
+            pygame.surfarray.blit_array(screen, rgb.swapaxes(0, 1))
+        if self.cfg.show_speed and self._font is not None:
+            text = self._font.render(f"{speed_kmh:3.0f} km/h", True, WHITE)
+            screen.blit(
+                text,
+                (
+                    self.cfg.width_px // 2 - text.get_width() // 2,
+                    self.cfg.height_px - text.get_height() - 20,
+                ),
+            )
+        if self.cfg.photodiode_enabled:
+            screen.fill(WHITE if photodiode_on else BLACK, self._pd_rect)
+        pygame.display.flip()
+
+    def close(self) -> None:
+        pygame.display.quit()
+        self._screen = None

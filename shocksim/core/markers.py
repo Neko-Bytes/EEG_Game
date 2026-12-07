@@ -25,6 +25,9 @@ BASE_EO_END = "BASE_EO_END"
 PRACTICE_START = "PRACTICE_START"
 PRACTICE_END = "PRACTICE_END"
 
+FREE_DRIVE_START = "FREE_DRIVE_START"
+FREE_DRIVE_END = "FREE_DRIVE_END"
+
 PHOTODIODE_TEST = "PHOTODIODE_TEST"
 
 # Lifecycle stages of a shock event (see events/base.py)
@@ -37,6 +40,11 @@ EVENT_STAGES = (STAGE_ARMED, STAGE_ONSET, STAGE_END, STAGE_SKIPPED)
 CATCH = "catch"  # schedule entry for a harmless look-alike
 
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+def flashes_photodiode(name: str) -> bool:
+    """Markers that also flip the on-screen photodiode square (for delay measurement)."""
+    return name.endswith("_" + STAGE_ONSET) or name == PHOTODIODE_TEST
 
 
 def block_start(n: int) -> str:

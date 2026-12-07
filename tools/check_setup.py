@@ -51,7 +51,7 @@ def check_config(config_dir: Path | None):
         return None
 
 
-def check_carla(host: str, port: int, timeout_s: float, wanted_map: str) -> None:
+def check_carla(host: str, port: int, timeout_s: float, wanted_map: str, blueprint: str) -> None:
     try:
         import carla
     except Exception:
@@ -73,6 +73,12 @@ def check_carla(host: str, port: int, timeout_s: float, wanted_map: str) -> None
             record("map available", True, resolve_map_name(wanted_map, maps))
         except MapNotFoundError as exc:
             record("map available", False, str(exc))
+        library = client.get_world().get_blueprint_library()
+        if library.filter(blueprint):
+            record("ego car model available", True, blueprint)
+        else:
+            cars = ", ".join(sorted(bp.id for bp in library.filter("vehicle.*"))[:40])
+            record("ego car model available", False, f"{blueprint} missing; try one of: {cars}")
         current = client.get_world().get_map().name
         sync = client.get_world().get_settings().synchronous_mode
         record("server not stuck in sync mode", not sync, f"current map {current}", required=False)
@@ -139,7 +145,9 @@ def main() -> int:
     cfg = check_config(args.config_dir)
     if cfg is not None:
         c = cfg.session.carla
-        check_carla(args.host or c.host, args.port or c.port, c.timeout_s, c.map)
+        check_carla(
+            args.host or c.host, args.port or c.port, c.timeout_s, c.map, cfg.session.ego.blueprint
+        )
         check_wheel(cfg.session.controls.device)
     if not args.skip_lsl:
         check_lsl()

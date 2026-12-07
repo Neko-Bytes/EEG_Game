@@ -5,8 +5,8 @@ drives a city with a Logitech G923 while scripted shock events happen (a car bra
 hard, a pedestrian running out, a cyclist swerving...). Every event onset is sent as a
 marker over Lab Streaming Layer (LSL) to the EEG recording.
 
-**Status:** milestone M0 (foundation). You can check the PC setup and generate event
-plans. Driving arrives in M1.
+**Status:** milestone M1. You can check the PC setup, generate event plans and drive
+the city with the G923 (no traffic or events yet).
 
 ## 1. One-time setup on the work PC (Windows 11)
 
@@ -61,6 +61,33 @@ python -m shocksim plan --participant P01
 
 This prints which event happens in which slot of each block and saves it to
 `data/P01/schedule.json`. The same participant ID always gives the same plan.
+
+## 4. Drive (milestone M1)
+
+First find the wheel's axis numbers (only needed once):
+
+```powershell
+python tools/wheel_test.py
+```
+
+Turn the wheel and press each pedal. If the `steer`, `throttle` and `brake` labels sit
+on the wrong axes, or "mapped" shows the pedals backwards, change the `controls:` values
+in `config/session.yaml`.
+
+Then, with CARLA running:
+
+```powershell
+python -m shocksim drive              # full screen, G923
+python -m shocksim drive --windowed   # in a window, easier while testing
+python -m shocksim drive --keyboard   # W/S/A/D or arrow keys, no wheel needed
+```
+
+Press **Esc** to stop. Every 10 seconds the terminal prints the frame rate; it should
+stay at 60. The camera position (`ego:` in `session.yaml`) can be tuned so the view
+sits at the driver's eyes.
+
+Tip: CARLA's own window also renders the city, which costs GPU time. If the frame rate
+drops, start CARLA with the `-RenderOffScreen` option; the driver view still works.
 
 ## Project layout
 
