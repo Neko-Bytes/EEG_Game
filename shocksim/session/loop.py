@@ -3,7 +3,10 @@
 Each frame runs every system's tick() in the listed order, then advances the
 clock by one fixed step. Typical order (wired in session/runner.py):
 
-    input -> control -> world step -> events -> display -> audio -> recording
+    input -> control -> events -> world step -> display -> audio -> recording
+
+Events run before the world step, so an event's action and its ONSET marker land
+in the same frame that is then rendered and shown (with the photodiode square).
 
 Teardown always runs, in reverse order, even after an error or Ctrl+C, and a
 failing teardown does not stop the others.

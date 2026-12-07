@@ -48,6 +48,7 @@ class DisplayConfig:
     photodiode_enabled: bool
     photodiode_size_px: int
     photodiode_corner: Literal["top_left", "top_right", "bottom_left", "bottom_right"]
+    show_speed: bool
 
     def validate(self) -> None:
         require(self.width_px >= 640 and self.height_px >= 480, "display must be at least 640x480")
@@ -58,6 +59,43 @@ class DisplayConfig:
 @dataclass(frozen=True)
 class ControlsConfig:
     device: Literal["g923", "keyboard"]
+    steer_axis: int
+    throttle_axis: int
+    brake_axis: int
+    pedal_released_value: float
+    pedal_pressed_value: float
+    steer_deadzone: float
+    keyboard_steer_rate_per_s: float
+
+    def validate(self) -> None:
+        for name in ("steer_axis", "throttle_axis", "brake_axis"):
+            require(getattr(self, name) >= 0, f"{name}: must be >= 0")
+        require(
+            self.pedal_released_value != self.pedal_pressed_value,
+            "pedal_released_value and pedal_pressed_value must differ",
+        )
+        require(0 <= self.steer_deadzone < 0.5, "steer_deadzone: must be 0-0.5")
+        require(self.keyboard_steer_rate_per_s > 0, "keyboard_steer_rate_per_s: must be positive")
+
+
+@dataclass(frozen=True)
+class EgoConfig:
+    blueprint: str
+    spawn_point: int
+    color: str
+    camera_x_m: float
+    camera_y_m: float
+    camera_z_m: float
+    camera_pitch_deg: float
+
+    def validate(self) -> None:
+        require(self.blueprint.startswith("vehicle."), "blueprint: must start with 'vehicle.'")
+        require(self.spawn_point >= 0, "spawn_point: must be >= 0")
+        parts = self.color.split(",")
+        require(
+            len(parts) == 3 and all(p.strip().isdigit() and int(p) <= 255 for p in parts),
+            "color: must look like '20,20,20'",
+        )
 
 
 @dataclass(frozen=True)
@@ -120,6 +158,7 @@ class SessionConfig:
     carla: CarlaConfig
     display: DisplayConfig
     controls: ControlsConfig
+    ego: EgoConfig
     traffic: TrafficConfig
     session: PhasesConfig
     schedule: ScheduleConfig

@@ -5,10 +5,19 @@ city (Town10HD) with a Logitech G923 on a monitor; scripted shock events fire at
 slots; every event onset is sent as an LSL marker to the ANT Neuro eego mylab recording.
 Sessions: baselines, 5 min practice, 3 x 10 min blocks, 0-5 surveys after each block.
 
+Read `docs/PROJECT_CONTEXT.md` first: decisions, hardware, milestones and open questions.
+Keep it updated when a decision or milestone status changes.
+
 ## The developer
-The owner is a beginner who runs code on a separate work PC (no Claude there). Every
-change must come with exact commands to run and what they should see. Keep PRs to one
-milestone and explain them in plain language.
+The owner is a beginner. Claude Code runs on the work PC (Windows 11, PowerShell, Git Bash
+available) next to CARLA, the G923 and the eego. Explain changes in plain language, run
+what you can yourself, and ask the owner only for things a person must do or judge
+(pressing pedals, how driving feels, wearing the EEG cap). Keep PRs to one milestone.
+
+## CARLA's agentic tools
+The `carla` plugin (carla-simulator/carla-agentic-tools) gives step-by-step skills for
+installing, running and scripting CARLA. Use its skills (list_skills / read_skill) before
+inventing CARLA procedures, but keep this repo's architecture rules below.
 
 ## Architecture rules (enforced by tests/test_layering.py)
 1. `shocksim/core/` is pure Python: never imports carla, pygame, pylsl or other shocksim layers.
@@ -16,7 +25,8 @@ milestone and explain them in plain language.
    so modules stay importable without CARLA.
 3. Only `shocksim/devices/` imports pygame. Only `shocksim/recording/` imports pylsl.
 4. `events/` may use core and sim, never devices, recording or session.
-5. `session/` wires everything together; nothing imports session.
+5. `session/` wires everything together; nothing imports session. Any layer may import
+   `shocksim/config.py` (pure dataclasses).
 6. No magic numbers: tunables go in `config/*.yaml` with the unit in the key name
    (`_s`, `_m`, `_px`, `_deg`, `_mps`) and a typed dataclass field in `config.py`
    or the event's `Params`.
@@ -27,9 +37,18 @@ milestone and explain them in plain language.
    and pass every spawned actor to `self.track()`.
 10. CARLA is always left clean: use `sim/connection.py:carla_session`.
 
+## Change history (so every change can be checked and undone)
+- Never commit straight to `main`. One branch and one pull request per milestone or fix.
+- Small commits with clear messages; never rewrite or force-push history.
+- At the end of every work session, add an entry at the top of `docs/WORKLOG.md`: date,
+  branch/PR, what changed, what was tested on the PC and the result, open problems.
+- Update `docs/PROJECT_CONTEXT.md` when a decision or milestone status changes.
+
 ## Checks before every commit
     ruff format . && ruff check . && pytest -q
 Tests must run without CARLA, pygame or pylsl installed (CI has none of them).
 
 ## Data
-Never commit anything under `data/` (participant recordings). The repo may be public.
+Never commit anything under `data/` (participant recordings). Claude is set not to read `data/`
+(see `.claude/settings.json`); put program run logs and debug output in `logs/` instead.
+Both folders are git-ignored. The repo may be public.
