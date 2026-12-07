@@ -30,6 +30,14 @@ when a decision changes, update this file in the same pull request.
 - **No paid assets** unless essential.
 - **Claude Code runs on the work PC** in this repo, with CARLA's agentic plugin
   (`carla@carla-agentic-tools`).
+- **30 Hz at High quality** (2026-12-07): 60 fps at 1080p is not reachable on the RTX 5060 Ti
+  (render ~23 ms at High, ~38 ms at Epic). Simulation step 1/30 s, so the world moves at
+  real-time speed. CARLA always starts offscreen via `tools/start_carla.py`.
+- **Driving feel** (2026-12-07, owner tested): G HUB 900 deg / sensitivity 50 / centering
+  spring on; 36 deg road-wheel lock (12.5:1), no steering reduction at speed; brakes
+  1500 Nm/wheel (~1 g), brake_gamma 0.7, emergency-stop press = 100% brake. Calibrate with
+  `tools/calibrate_wheel.py`. Car's interior steering wheel does not turn (CARLA limit;
+  owner chose to leave it).
 
 ## Planned events (no custom animation needed)
 lead_brake, ped_dash (walker runs out from behind a parked vehicle), cyclist_swerve, red_light

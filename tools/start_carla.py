@@ -1,0 +1,68 @@
+"""Start the CARLA server the way this study needs it, then wait until it answers.
+
+    python tools/start_carla.py [--root C:\\path\\to\\Carla-1.0-Win64-Shipping]
+
+The server runs without its own preview window (-RenderOffScreen): drawing that window
+cost about 15 ms per frame on the work PC. Quality comes from carla.server_quality in
+config/session.yaml. The CARLA folder comes from --root or the CARLA_ROOT variable.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from shocksim.config import load_config  # noqa: E402
+
+READY_TIMEOUT_S = 180.0
+POLL_EVERY_S = 3.0
+
+
+def server_command(root: Path, quality: str, port: int) -> list[str]:
+    exe = root / "CarlaUnreal.exe"
+    if not exe.exists():
+        raise FileNotFoundError(f"{exe} not found; is --root / CARLA_ROOT the CARLA folder?")
+    return [str(exe), "-RenderOffScreen", f"-quality-level={quality}", f"-carla-rpc-port={port}"]
+
+
+def wait_ready(host: str, port: int, timeout_s: float) -> str | None:
+    import carla
+
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            client = carla.Client(host, port)
+            client.set_timeout(POLL_EVERY_S)
+            return client.get_world().get_map().name
+        except RuntimeError:
+            time.sleep(POLL_EVERY_S)
+    return None
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--root", default=os.environ.get("CARLA_ROOT"), help="CARLA folder")
+    args = parser.parse_args()
+    if not args.root:
+        print("Set CARLA_ROOT or pass --root with the CARLA folder.")
+        return 1
+    c = load_config().session.carla
+    cmd = server_command(Path(args.root), c.server_quality, c.port)
+    print("starting:", " ".join(cmd))
+    subprocess.Popen(cmd, creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+    world = wait_ready(c.host, c.port, READY_TIMEOUT_S)
+    if world is None:
+        print(f"CARLA did not answer within {READY_TIMEOUT_S:.0f} s.")
+        return 1
+    print(f"CARLA ready ({c.server_quality} quality, map {world}).")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

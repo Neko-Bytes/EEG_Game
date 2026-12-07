@@ -41,17 +41,6 @@ def test_photodiode_flashes_on_onset(ctx):
     assert shown == [True, True, False]
 
 
-def test_camera_bytes_to_rgb():
-    np = pytest.importorskip("numpy")
-    from shocksim.sim.ego import bgra_to_rgb
-
-    raw = bytes([10, 20, 30, 255] * 6)  # B, G, R, A
-    rgb = bgra_to_rgb(raw, width=3, height=2)
-    assert rgb.shape == (2, 3, 3)
-    assert rgb[0, 0].tolist() == [30, 20, 10]
-    assert isinstance(rgb, np.ndarray)
-
-
 def test_photodiode_rect_corners():
     pytest.importorskip("pygame")
     from dataclasses import replace

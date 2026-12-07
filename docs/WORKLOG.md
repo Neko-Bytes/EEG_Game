@@ -4,6 +4,20 @@ Newest first. Every work session adds an entry: date, branch/PR, what changed, w
 tested on the work PC and the result, problems left open. Keep entries short and factual so
 anyone (or any AI session) can see what happened and revert a change if needed.
 
+## 2026-12-07 · branch driving-feel (stacked on setup-pc-results)
+- 30 Hz simulation (was 60 Hz target at 15 fps = world 4x slower than real time).
+- `tools/start_carla.py`: CARLA offscreen, quality from `carla.server_quality` (High).
+- Display draws CARLA's BGRA bytes directly (~6 ms saved per frame); `bgra_to_rgb` removed.
+- `tools/calibrate_wheel.py`: one step per wheel-button press, per-pedal values, live test
+  screen, saves into session.yaml keeping comments (`config.set_yaml_values`).
+- Handling: 36 deg steering lock, flat steering curve, 1500 Nm brakes, brake_gamma 0.7.
+- Tested on PC: calibration saved (steer -1.0/+1.0, centre -0.0003; brake emergency press
+  -0.797). Drives of 3 min and 2 min: 30 fps throughout (worst 29.7), sim time = real time.
+  Owner: steering, gas and smoothness feel right; brake right after the torque/curve change.
+  103 tests pass.
+- Open: force feedback (M6; G HUB centering spring for now); car's interior wheel static;
+  GitHub CLI not logged in (pushes use SSH, PRs opened via link).
+
 ## 2026-12-07 · branch setup-pc-results (/setup-pc on the work PC)
 - Installed: Python 3.12.10, Node.js 26.14.0, GitHub CLI 2.106.1 (Git 2.56.1 was present).
   NVIDIA driver 610.88 (RTX 5060 Ti). `.venv` with requirements; 96 tests pass.

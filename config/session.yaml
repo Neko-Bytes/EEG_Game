@@ -6,8 +6,10 @@ carla:
   port: 2000
   timeout_s: 20.0
   map: Town10HD            # matched against the server's map list (e.g. Town10HD_Opt)
-  fixed_delta_s: 0.0166667 # one simulation step = one frame at 60 Hz
+  fixed_delta_s: 0.0333333 # one simulation step = one frame at 30 Hz (60 is too much for the
+                          # RTX 5060 Ti at 1080p; measured 2026-12-07)
   traffic_manager_port: 8000
+  server_quality: High     # Low | Medium | High | Epic; tools/start_carla.py starts CARLA with it
 
 display:
   width_px: 1920
@@ -21,13 +23,22 @@ display:
 
 controls:
   device: g923             # g923 | keyboard
-  # Wheel axes: find the numbers with `python tools/wheel_test.py`
+  # Run `python tools/calibrate_wheel.py` to measure and write the values below.
+  # G HUB: Operating Range 900 deg, Sensitivity 50, Centering Spring on.
   steer_axis: 0
   throttle_axis: 1
   brake_axis: 2
-  pedal_released_value: 1.0   # raw axis value with the pedal up
-  pedal_pressed_value: -1.0   # raw axis value with the pedal fully down
-  steer_deadzone: 0.01
+  steer_center_value: -0.0003
+  steer_left_value: -1.0         # raw axis value at full left lock
+  steer_right_value: 1.0         # raw axis value at full right lock
+  wheel_range_deg: 900.0         # must match G HUB > Operating Range
+  throttle_released_value: 1.0
+  throttle_pressed_value: -1.0
+  brake_released_value: 1.0
+  brake_pressed_value: -0.7969   # raw value at an emergency-stop press (full brake)
+  throttle_gamma: 1.0            # 1 = linear; below 1 = stronger early in the pedal travel
+  brake_gamma: 0.7               # half pedal = ~60% brake; owner found linear too weak
+  steer_deadzone: 0.0
   keyboard_steer_rate_per_s: 2.5   # how fast A/D steering moves (full lock per 0.4 s)
 
 ego:
@@ -39,6 +50,13 @@ ego:
   camera_y_m: -0.35
   camera_z_m: 1.25
   camera_pitch_deg: -4.0
+  # Steering: with the G923 at 900 deg (450 deg each way) and 36 deg at the road wheels the
+  # steering ratio is 12.5:1, like a real sedan. CARLA's default is 70 deg (6.4:1, twitchy).
+  max_steer_angle_deg: 36.0
+  steer_reduction_at_speed: false   # true = CARLA's default (up to 30% less steering at speed)
+  # Brakes: 1500 Nm per wheel = ~1.0 g at full brake (50->0 km/h in ~9 m), like a modern car.
+  # CARLA's default 1000 Nm gave only 0.72 g and felt weak (owner test 2026-12-07).
+  max_brake_torque_nm: 1500.0
 
 traffic:
   vehicles: 40

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+
+from ..config import ControlsConfig
 
 
 @dataclass(frozen=True)
@@ -36,3 +39,45 @@ def step_towards(current: float, target: float, max_step: float) -> float:
     if abs(target - current) <= max_step:
         return target
     return current + max_step if target > current else current - max_step
+
+
+def steer_fraction(raw: float, center: float, left: float, right: float) -> float:
+    """Map a raw wheel axis to -1 (full left lock) .. 0 (centre) .. 1 (full right lock).
+
+    Each side is scaled on its own, so a wheel whose centre is not exactly 0 still
+    reaches exactly -1 and 1 at the physical stops measured by tools/calibrate_wheel.py.
+    """
+    if (raw - center) * (right - center) >= 0:  # on the right-hand side of centre
+        span = right - center
+        return clamp((raw - center) / span, 0.0, 1.0) if span else 0.0
+    span = left - center
+    return -clamp((raw - center) / span, 0.0, 1.0) if span else 0.0
+
+
+def pedal_curve(fraction: float, gamma: float) -> float:
+    """Shape pedal travel 0..1. gamma 1 = linear; below 1 = more effect early in the travel."""
+    return clamp(fraction, 0.0, 1.0) ** gamma
+
+
+def largest_change(before: list[float], after: list[float], exclude: tuple[int, ...] = ()) -> int:
+    """Index of the axis that moved most between two snapshots (used by calibration)."""
+    candidates = [i for i in range(min(len(before), len(after))) if i not in exclude]
+    if not candidates:
+        raise ValueError("no axes left to choose from")
+    return max(candidates, key=lambda i: abs(after[i] - before[i]))
+
+
+def wheel_input(get_axis: Callable[[int], float], c: ControlsConfig) -> ControlInput:
+    """Turn raw wheel/pedal axes into steer/throttle/brake using the calibrated settings."""
+    steer = steer_fraction(
+        get_axis(c.steer_axis), c.steer_center_value, c.steer_left_value, c.steer_right_value
+    )
+    throttle = pedal_fraction(
+        get_axis(c.throttle_axis), c.throttle_released_value, c.throttle_pressed_value
+    )
+    brake = pedal_fraction(get_axis(c.brake_axis), c.brake_released_value, c.brake_pressed_value)
+    return ControlInput(
+        steer=apply_deadzone(steer, c.steer_deadzone),
+        throttle=pedal_curve(throttle, c.throttle_gamma),
+        brake=pedal_curve(brake, c.brake_gamma),
+    )

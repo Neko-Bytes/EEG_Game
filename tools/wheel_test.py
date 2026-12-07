@@ -2,10 +2,8 @@
 
     python tools/wheel_test.py
 
-Turn the wheel and press each pedal one at a time; note which axis number moves
-and its value with the pedal up and fully down. Put those into config/session.yaml
-(controls: steer_axis, throttle_axis, brake_axis, pedal_released_value,
-pedal_pressed_value). Close the window or press Esc to quit.
+A quick live view for checking. To measure and save the settings, use
+tools/calibrate_wheel.py instead. Close the window or press Esc to quit.
 """
 
 from __future__ import annotations
@@ -20,7 +18,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 from shocksim.config import load_config  # noqa: E402
-from shocksim.devices.mapping import apply_deadzone, pedal_fraction  # noqa: E402
+from shocksim.devices.mapping import wheel_input  # noqa: E402
 
 
 def main() -> int:
@@ -52,14 +50,8 @@ def main() -> int:
             lines.append(f"axis {i}: {v:+.3f} {bar:<30} {role.get(i, '')}")
         pressed = [str(b) for b in range(js.get_numbuttons()) if js.get_button(b)]
         lines += ["", "buttons down: " + (", ".join(pressed) or "none"), ""]
-        steer = apply_deadzone(js.get_axis(c.steer_axis), c.steer_deadzone)
-        thr = pedal_fraction(
-            js.get_axis(c.throttle_axis), c.pedal_released_value, c.pedal_pressed_value
-        )
-        brk = pedal_fraction(
-            js.get_axis(c.brake_axis), c.pedal_released_value, c.pedal_pressed_value
-        )
-        lines.append(f"mapped: steer {steer:+.2f}  throttle {thr:.2f}  brake {brk:.2f}")
+        m = wheel_input(js.get_axis, c)
+        lines.append(f"mapped: steer {m.steer:+.2f}  gas {m.throttle:.2f}  brake {m.brake:.2f}")
 
         screen.fill((20, 20, 20))
         for n, text in enumerate(lines):

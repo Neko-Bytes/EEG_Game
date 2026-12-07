@@ -6,7 +6,6 @@ from __future__ import annotations
 import os
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
-import numpy as np  # noqa: E402
 import pygame  # noqa: E402
 
 from ..config import DisplayConfig  # noqa: E402
@@ -45,14 +44,15 @@ class Display:
         pygame.mouse.set_visible(False)
         self._font = pygame.font.SysFont("arial", 36, bold=True)
 
-    def draw(self, rgb: np.ndarray | None, speed_kmh: float, photodiode_on: bool) -> None:
+    def draw(self, bgra: bytes | None, speed_kmh: float, photodiode_on: bool) -> None:
+        """bgra: the camera image as raw BGRA bytes at the display size (see sim/ego.py)."""
         screen = self._screen
         assert screen is not None, "open() first"
-        if rgb is None:
+        if bgra is None:
             screen.fill(BLACK)
         else:
-            # pygame wants (width, height, 3); camera arrays are (height, width, 3)
-            pygame.surfarray.blit_array(screen, rgb.swapaxes(0, 1))
+            size = (self.cfg.width_px, self.cfg.height_px)
+            screen.blit(pygame.image.frombuffer(bgra, size, "BGRA"), (0, 0))
         if self.cfg.show_speed and self._font is not None:
             text = self._font.render(f"{speed_kmh:3.0f} km/h", True, WHITE)
             screen.blit(
