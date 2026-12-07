@@ -53,6 +53,10 @@ def main() -> int:
         print("Set CARLA_ROOT or pass --root with the CARLA folder.")
         return 1
     c = load_config().session.carla
+    running = wait_ready(c.host, c.port, POLL_EVERY_S)
+    if running is not None:
+        print(f"CARLA is already running (map {running}).")
+        return 0
     cmd = server_command(Path(args.root), c.server_quality, c.port)
     print("starting:", " ".join(cmd))
     subprocess.Popen(cmd, creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
