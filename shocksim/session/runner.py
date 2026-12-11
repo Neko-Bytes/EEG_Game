@@ -63,16 +63,22 @@ def run_free_drive(cfg: AppConfig, duration_s: float | None = None, traffic: boo
         try:
             reason = MainLoop(systems, ctx, pacer).run(duration_s=duration_s)
         finally:
+            # In finally, so Ctrl+C and crashes still leave the timing numbers in the log.
             ctx.emit(markers.FREE_DRIVE_END, reason=ctx.stop_reason or "unknown")
             sinks.close()
+            _log_summary(ctx, pacer, stats, s.carla.smooth_threshold_fps)
+    return reason
+
+
+def _log_summary(
+    ctx: LoopContext, pacer: FramePacer, stats: FrameStatsSystem, smooth_fps: float
+) -> None:
+    worst = "n/a" if stats.worst_fps == float("inf") else f"{stats.worst_fps:.1f}"
     log.info(
         "free drive ended (%s) after %.0f s; late frames: %d; worst fps: %s",
-        reason,
+        ctx.stop_reason or "unknown",
         ctx.clock.sim_time_s,
         pacer.late_frames,
-        "n/a" if stats.worst_fps == float("inf") else f"{stats.worst_fps:.1f}",
+        worst,
     )
-    log.info(
-        "frame timing: %s", summarize(stats.frame_times_s, s.carla.smooth_threshold_fps).line()
-    )
-    return reason
+    log.info("frame timing: %s", summarize(stats.frame_times_s, smooth_fps).line())

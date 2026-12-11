@@ -110,6 +110,7 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     handlers: list[logging.Handler] = [logging.StreamHandler()]
+    log_file: Path | None = None
     if args.command in ("drive", "run"):  # only simulator runs get a log file
         log_file = _log_path(args.command)
         handlers.append(logging.FileHandler(log_file, encoding="utf-8"))
@@ -118,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         handlers=handlers,
     )
-    if len(handlers) > 1:
+    if log_file is not None:
         logging.getLogger(__name__).info("run log: %s", log_file)
     try:
         return args.func(args)
