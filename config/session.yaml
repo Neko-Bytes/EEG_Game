@@ -33,6 +33,23 @@ display:
   show_speed: true          # speed and gear (R / N / D) at the bottom of the screen
   hint_s: 2.0               # e.g. "Slow down to change gear"
 
+mirrors:
+  # The inside rear-view and the left door mirror of the Lincoln, as small rear-facing
+  # cameras drawn onto their glass (racing games do the same: small, cheap pictures).
+  # screen_px measured from the driver view (2026-12-11; camera at ego.camera_*).
+  # OFF: each mirror is one more full render of the scene in CARLA (small size barely
+  # helps). Town10HD, both mirrors: 86% of frames at 29+ fps instead of 99.9%, CARLA's
+  # wait per frame 1.6 -> 20 ms (2026-12-11). Owner: both or none, so none.
+  enabled: false
+  every_frames: 1
+  views:
+    inside:
+      {x_m: -2.6, y_m: 0.0, z_m: 1.45, yaw_deg: 180.0, pitch_deg: -1.0, fov_deg: 46.0,
+       screen_px: [1472, 234, 448, 124], corner_px: 18}
+    left:
+      {x_m: 0.4, y_m: -1.05, z_m: 1.05, yaw_deg: -164.0, pitch_deg: -4.0, fov_deg: 42.0,
+       screen_px: [0, 626, 294, 156], corner_px: 30}
+
 controls:
   device: g923             # g923 | keyboard
   # Run `python tools/calibrate_wheel.py` to measure and write the values below.
@@ -136,6 +153,7 @@ traffic:
   occluder_labels: [Buildings, Walls, Vegetation, Terrain, Bridge, Static]   # not GuardRail: cars show above it
   view_margin_deg: 65.0        # hidden = more than half the FOV + this off the heading (i.e. behind,
                                # 110 deg) or behind a building; 25 let cars appear when turning
+  mirror_margin_deg: 10.0      # ... nor in what the mirrors show behind
   standing_group_max: 3        # standing people: groups of 1-3 chatting / waiting
   standing_spacing_m: 1.1
   stuck_after_s: 20.0          # still this long, no red light ahead: moved where nobody sees it

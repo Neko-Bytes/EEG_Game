@@ -156,10 +156,13 @@ class WorldStepSystem(BaseSystem):
         self.stepper.start()
         if finished is not None:
             self.state.image = self.ego.camera.get(finished)
+            self.state.mirrors = {n: m.latest() for n, m in self.ego.mirrors.items()}
 
     def teardown(self, ctx: LoopContext) -> None:
         self.stepper.close()
         self.ego.camera.stop()
+        for mirror in self.ego.mirrors.values():
+            mirror.stop()
 
 
 class DisplaySystem(BaseSystem):
@@ -176,7 +179,7 @@ class DisplaySystem(BaseSystem):
     def tick(self, ctx: LoopContext) -> None:
         s = self.state
         hint = s.hint if ctx.clock.sim_time_s < s.hint_until_s else ""
-        self.display.draw(s.image, s.speed_kmh, s.photodiode_on, s.gear, hint)
+        self.display.draw(s.image, s.speed_kmh, s.photodiode_on, s.gear, hint, s.mirrors)
         self.photodiode.frame_shown()
 
     def teardown(self, ctx: LoopContext) -> None:

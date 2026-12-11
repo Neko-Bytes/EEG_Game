@@ -102,8 +102,12 @@ class SightCheck:
         half_angle_deg: float,
         blocked: Callable[[tuple[float, float]], bool],
         ray_budget: int,
+        rear_half_angle_deg: float = 0.0,
     ) -> None:
+        """rear_half_angle_deg: the mirrors see this far off straight back (0 = none)."""
         self.view = view
+        self.behind = DriverView(view.x, view.y, view.yaw_deg + 180.0)
+        self.rear_half_angle_deg = rear_half_angle_deg
         self.half_angle_deg = half_angle_deg
         self.blocked = blocked
         self.rays_left = ray_budget
@@ -111,7 +115,10 @@ class SightCheck:
         self.blocked_count = 0
 
     def __call__(self, p: tuple[float, float]) -> bool:
-        if not self.view.can_see(p, self.half_angle_deg):
+        in_mirror = self.rear_half_angle_deg > 0 and self.behind.can_see(
+            p, self.rear_half_angle_deg
+        )
+        if not in_mirror and not self.view.can_see(p, self.half_angle_deg):
             return True
         if self.rays_left <= 0:
             return False
@@ -512,8 +519,10 @@ class TrafficKeeper:
         town: Any,
         road_spots: Sequence[Any],
         hidden_half_angle_deg: float,
+        mirror_half_angle_deg: float = 0.0,
     ) -> None:
         self._sim = sim
+        self._mirror_half_angle_deg = mirror_half_angle_deg
         self._traffic = traffic
         self._cfg = cfg
         self._town = town
@@ -594,7 +603,13 @@ class TrafficKeeper:
                 str(h.label) in self._occluders and eye.distance(h.location) < reach for h in hits
             )
 
-        return SightCheck(view, self._hidden_half_angle_deg, blocked, cfg.sight_rays_per_round)
+        return SightCheck(
+            view,
+            self._hidden_half_angle_deg,
+            blocked,
+            cfg.sight_rays_per_round,
+            self._mirror_half_angle_deg,
+        )
 
     def step(self, view: DriverView, eye: Any, now_s: float, dt_s: float) -> None:
         """eye: carla.Location of the driver's camera; dt_s: time since the last step."""

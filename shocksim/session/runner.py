@@ -67,7 +67,9 @@ def run_free_drive(
 
         def prepare() -> tuple[CarlaHandles, EgoVehicle, list[BaseSystem]]:
             sim = cleanup.enter_context(carla_session(s.carla))
-            ego = EgoVehicle.spawn(sim.world, sim.actors, s.ego, s.display)
+            ego = EgoVehicle.spawn(
+                sim.world, sim.actors, s.ego, s.display, s.mirrors, s.carla.fixed_delta_s
+            )
             for _ in range(s.carla.streaming_settle_frames):  # let the area around the car load
                 sim.tick()
             keep: list[BaseSystem] = []
@@ -76,7 +78,12 @@ def run_free_drive(
                 road_spots = road_spawn_points(town)
                 hidden_deg = s.display.fov_deg / 2 + s.traffic.view_margin_deg
                 city = CityTraffic.spawn(sim, s.traffic, ego.vehicle, town, road_spots)
-                keeper = TrafficKeeper(sim, city, s.traffic, town, road_spots, hidden_deg)
+                mirror_deg = s.mirrors.rear_half_angle_deg() + s.traffic.mirror_margin_deg
+                if not s.mirrors.enabled:
+                    mirror_deg = 0.0
+                keeper = TrafficKeeper(
+                    sim, city, s.traffic, town, road_spots, hidden_deg, mirror_deg
+                )
                 t = s.traffic
                 keep = [TrafficKeeperSystem(keeper, ego, t.recycle_every_s, t.nav_sample_every_s)]
             return sim, ego, keep
@@ -103,7 +110,9 @@ def run_free_drive(
             [] if autopilot else [VehicleControlSystem(ego, state, gears, s.display.hint_s)]
         )
         systems: list[BaseSystem] = [
-            DisplaySystem(Display(s.display, "shocksim - free drive"), state, photodiode),
+            DisplaySystem(
+                Display(s.display, "shocksim - free drive", s.mirrors), state, photodiode
+            ),
             stats,
             InputSystem(make_input_device(controls), state),
             WorldWaitSystem(stepper, ego, state),

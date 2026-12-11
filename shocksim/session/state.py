@@ -17,6 +17,7 @@ from ..devices.mapping import ControlInput
 class DriveState:
     control: ControlInput = field(default_factory=ControlInput)
     image: bytes | None = None  # driver camera, raw BGRA bytes (see sim/ego.py)
+    mirrors: dict[str, bytes | None] = field(default_factory=dict)  # mirror name -> picture
     speed_kmh: float = 0.0
     gear: str = "D"  # R / N / D, written by VehicleControlSystem
     hint: str = ""  # a short message on screen (e.g. "Slow down to change gear")

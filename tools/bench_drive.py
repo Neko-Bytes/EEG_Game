@@ -30,6 +30,8 @@ def main() -> int:
     p.add_argument("--walkers", type=int)
     p.add_argument("--standing", type=int, help="standing people")
     p.add_argument("--start", help="start place of the map")
+    p.add_argument("--mirrors", help="comma list of mirrors to use, or none")
+    p.add_argument("--mirror-every", type=int, help="a mirror picture every N frames")
     p.add_argument("--hybrid-m", type=float, help="hybrid physics radius (0 = off)")
     p.add_argument("--spawn-radius-m", type=float, help="traffic only within this distance")
     p.add_argument("--recycle-far-m", type=float, help="traffic bubble distance (0 = off)")
@@ -45,6 +47,12 @@ def main() -> int:
     s = cfg.session
     if args.start:
         s = replace(s, ego=replace(s.ego, start_place=args.start))
+    if args.mirrors is not None:
+        names = [n for n in args.mirrors.split(",") if n and n != "none"]
+        views = {n: v for n, v in s.mirrors.views.items() if n in names}
+        s = replace(s, mirrors=replace(s.mirrors, enabled=bool(views), views=views))
+    if args.mirror_every:
+        s = replace(s, mirrors=replace(s.mirrors, every_frames=args.mirror_every))
     carla_cfg = s.carla
     for arg, field in (
         ("tile_m", "tile_stream_distance_m"),

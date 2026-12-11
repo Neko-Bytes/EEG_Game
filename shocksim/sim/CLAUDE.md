@@ -87,6 +87,11 @@ same PR, so no session has to rediscover it. Facts only, with the date measured.
 - In sync mode a hung/crashed server blocks `world.tick()` for `timeout_s`; the pygame window
   shows "not responding" meanwhile. CARLA writes no log in Shipping; crashes go to Saved/Crashes.
 - Sequential tick: 45 ms per frame; pipelined: 26 ms.
+- Extra RGB cameras (mirrors) cost a full scene render each, almost regardless of size: two
+  ~450x124 / 294x156 cameras on Town10HD took CARLA's wait per frame from 1.6 to 20 ms and the
+  smooth share from 99.9% to 86% (2026-12-11). Mirrors are off (`mirrors.enabled`).
+- Stopping a sync-mode client without its cleanup (killed process) leaves the SERVER in
+  synchronous mode: the next async client freezes. `carla_session` sets the mode itself.
 
 ## How to test without the owner
 - Start the server: `python tools/start_carla.py` (offscreen, quality from session.yaml).

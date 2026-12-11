@@ -299,3 +299,12 @@ def test_recycle_moves_the_given_movers_even_when_near():
         actors, view, spots, 400.0, ring, 15.0, 3, random.Random(1), everywhere, movers=[0]
     )
     assert [a for a, _ in moves] == [0]  # only the stuck one, though the other is far
+
+
+def test_sight_check_counts_what_the_mirrors_show_as_seen():
+    view = DriverView(0.0, 0.0, 0.0)
+    no_rays = SightCheck(view, 110.0, lambda p: True, ray_budget=0, rear_half_angle_deg=30.0)
+    assert not no_rays((-200.0, 0.0))  # straight behind: in the mirror, so visible
+    assert no_rays((-50.0, 100.0))  # behind, but off to the side of the mirrors: hidden
+    plain = SightCheck(view, 110.0, lambda p: True, ray_budget=0)
+    assert plain((-200.0, 0.0))  # without mirrors straight behind is hidden

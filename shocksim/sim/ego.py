@@ -8,7 +8,7 @@ import queue
 from dataclasses import dataclass
 from typing import Any
 
-from ..config import DisplayConfig, EgoConfig
+from ..config import DisplayConfig, EgoConfig, MirrorsConfig
 from ..core.response import invert_response
 from .traffic import road_spawn_points
 from .world import ActorRegistry
@@ -42,6 +42,57 @@ class DriverCamera:
     def stop(self) -> None:
         if self.sensor.is_listening:
             self.sensor.stop()
+
+
+class MirrorCamera:
+    """A small rear-facing camera for a mirror. Keeps only the newest picture (raw BGRA
+    bytes, width x height), read without waiting: a mirror one frame late is fine."""
+
+    def __init__(self, sensor: Any, width: int, height: int) -> None:
+        self.sensor = sensor
+        self.width = width
+        self.height = height
+        self._latest: bytes | None = None
+        sensor.listen(self._keep)
+
+    def _keep(self, image: Any) -> None:
+        self._latest = bytes(image.raw_data)
+
+    def latest(self) -> bytes | None:
+        return self._latest
+
+    def stop(self) -> None:
+        if self.sensor.is_listening:
+            self.sensor.stop()
+
+
+def spawn_mirrors(
+    world: Any, actors: ActorRegistry, vehicle: Any, cfg: MirrorsConfig, tick_s: float
+) -> dict[str, MirrorCamera]:
+    import carla
+
+    if not cfg.enabled:
+        return {}
+    library = world.get_blueprint_library()
+    mirrors = {}
+    for name, v in cfg.views.items():
+        _, _, w, h = v.screen_px
+        bp = library.find("sensor.camera.rgb")
+        bp.set_attribute("image_size_x", str(w))
+        bp.set_attribute("image_size_y", str(h))
+        bp.set_attribute("fov", str(v.fov_deg))
+        if cfg.every_frames > 1:
+            bp.set_attribute("sensor_tick", str(tick_s * cfg.every_frames))
+        tf = carla.Transform(
+            carla.Location(x=v.x_m, y=v.y_m, z=v.z_m),
+            carla.Rotation(yaw=v.yaw_deg, pitch=v.pitch_deg),
+        )
+        sensor = actors.add(
+            world.spawn_actor(bp, tf, attach_to=vehicle, attachment_type=carla.AttachmentType.Rigid)
+        )
+        mirrors[name] = MirrorCamera(sensor, w, h)
+    log.info("mirrors: %s, a new picture every %d frame(s)", ", ".join(mirrors), cfg.every_frames)
+    return mirrors
 
 
 def flat_steering_curve(curve: list[tuple[float, float]]) -> list[tuple[float, float]]:
@@ -87,10 +138,17 @@ class EgoVehicle:
     vehicle: Any
     camera: DriverCamera
     throttle_response: list[list[float]]  # see core/response.py
+    mirrors: dict[str, MirrorCamera]
 
     @classmethod
     def spawn(
-        cls, world: Any, actors: ActorRegistry, ego: EgoConfig, display: DisplayConfig
+        cls,
+        world: Any,
+        actors: ActorRegistry,
+        ego: EgoConfig,
+        display: DisplayConfig,
+        mirrors: MirrorsConfig | None = None,
+        tick_s: float = 0.0,
     ) -> EgoVehicle:
         import carla
 
@@ -132,7 +190,8 @@ class EgoVehicle:
         loc = start.location
         log.info("ego %s starts at %s (%.0f, %.0f)", bp.id, ego.start_place, loc.x, loc.y)
         camera = DriverCamera(sensor, display.width_px, display.height_px)
-        return cls(vehicle, camera, ego.throttle_response)
+        views = spawn_mirrors(world, actors, vehicle, mirrors, tick_s) if mirrors else {}
+        return cls(vehicle, camera, ego.throttle_response, views)
 
     def apply_control(
         self, steer: float, throttle: float, brake: float, reverse: bool = False

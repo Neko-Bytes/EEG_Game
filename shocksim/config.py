@@ -208,6 +208,7 @@ class TrafficConfig:
     sight_margin_m: float  # hits this close to the spot do not count (the spot's own kerb)
     occluder_labels: list[str]  # CARLA semantic labels that hide what is behind them
     view_margin_deg: float  # added to half the camera FOV: traffic never appears inside it
+    mirror_margin_deg: float  # same for what the mirrors see behind the car
     standing_group_max: int  # standing people come in groups of 1..this
     standing_spacing_m: float  # distance between people in a group
     stuck_after_s: float  # a car standing still this long (not at a red light) is moved away
@@ -351,9 +352,47 @@ class MapProfile:
 
 
 @dataclass(frozen=True)
+class MirrorView:
+    """One mirror: a small rear-facing camera on the car whose picture is flipped (as a
+    mirror shows it) and drawn onto the mirror glass seen in the driver view."""
+
+    x_m: float  # camera on the car (x forward, y right, z up, from the car's centre)
+    y_m: float
+    z_m: float
+    yaw_deg: float  # 180 = straight back
+    pitch_deg: float
+    fov_deg: float
+    screen_px: list[int]  # [x, y, width, height] of the glass on the screen (1920 x 1080)
+    corner_px: int  # rounded corners of the glass
+
+    def validate(self) -> None:
+        require(
+            len(self.screen_px) == 4 and min(self.screen_px[2:]) >= 16, "screen_px: [x, y, w, h]"
+        )
+        require(10 <= self.fov_deg <= 120, "fov_deg: must be 10-120")
+
+
+@dataclass(frozen=True)
+class MirrorsConfig:
+    enabled: bool
+    every_frames: int  # 1 = a new mirror picture every frame, 2 = every other frame (cheaper)
+    views: dict[str, MirrorView]
+
+    def validate(self) -> None:
+        require(self.every_frames in (1, 2, 3), "every_frames: must be 1, 2 or 3")
+
+    def rear_half_angle_deg(self) -> float:
+        """How far off straight back the mirrors can see (0 = no mirrors)."""
+        if not self.enabled or not self.views:
+            return 0.0
+        return max(abs(180.0 - abs(v.yaw_deg)) + v.fov_deg / 2 for v in self.views.values())
+
+
+@dataclass(frozen=True)
 class SessionConfig:
     carla: CarlaConfig
     display: DisplayConfig
+    mirrors: MirrorsConfig
     controls: ControlsConfig
     ego: EgoConfig
     traffic: TrafficConfig
