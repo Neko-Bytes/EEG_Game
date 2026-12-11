@@ -20,7 +20,8 @@ log = logging.getLogger(__name__)
 
 
 class InputDevice(Protocol):
-    quit_requested: bool
+    quit_requested: bool  # window closed
+    pause_requested: bool  # Esc
 
     def open(self) -> None: ...
 
@@ -34,15 +35,16 @@ def _handle_window_events(device: InputDevice) -> None:
         if event.type == pygame.QUIT:
             device.quit_requested = True
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-            device.quit_requested = True
+            device.pause_requested = True
 
 
 class KeyboardControls:
-    """W/Up = throttle, S/Down = brake, A/D or Left/Right = steer, Esc = quit."""
+    """W/Up = throttle, S/Down = brake, A/D or Left/Right = steer, Esc = pause."""
 
     def __init__(self, cfg: ControlsConfig) -> None:
         self.cfg = cfg
         self.quit_requested = False
+        self.pause_requested = False
         self._steer = 0.0
 
     def open(self) -> None:
@@ -69,6 +71,7 @@ class WheelControls:
     def __init__(self, cfg: ControlsConfig) -> None:
         self.cfg = cfg
         self.quit_requested = False
+        self.pause_requested = False
         self._joystick: pygame.joystick.JoystickType | None = None
 
     def open(self) -> None:

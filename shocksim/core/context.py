@@ -23,6 +23,8 @@ class LoopContext:
     markers: MarkerSink
     dt_s: float
     stop_reason: str | None = field(default=None)
+    pause_requested: bool = False  # set by input (Esc); the main loop handles it
+    resumed: bool = False  # True during the first frame after a pause
 
     def emit(self, name: str, **info: Any) -> Marker:
         """Send a marker stamped with the current frame. Returns it for logging/tests."""
@@ -35,6 +37,10 @@ class LoopContext:
         )
         self.markers.write(marker)
         return marker
+
+    def request_pause(self) -> None:
+        """Ask the loop to pause after the current frame (Esc)."""
+        self.pause_requested = True
 
     def request_stop(self, reason: str) -> None:
         """Ask the loop to finish after the current frame."""

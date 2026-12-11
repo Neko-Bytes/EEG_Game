@@ -75,3 +75,41 @@ def test_profile_times_each_system(ctx):
     loop.run(max_frames=2)
     assert profile.frames == 2
     assert profile.blame == {"b": 2}
+
+
+class Pauser(BaseSystem):
+    name = "pauser"
+
+    def __init__(self, on_frame):
+        self.on_frame, self.resumed_frames = on_frame, []
+
+    def tick(self, ctx):
+        if ctx.resumed:
+            self.resumed_frames.append(ctx.clock.frame)
+        if ctx.clock.frame == self.on_frame:
+            ctx.request_pause()
+
+
+def test_pause_freezes_the_clock_and_resumes(ctx):
+    seen = []
+
+    def menu():
+        seen.append(ctx.clock.frame)
+        return "resume"
+
+    pauser = Pauser(on_frame=2)
+    MainLoop([pauser], ctx, on_pause=menu).run(max_frames=5)
+    assert seen == [3]  # after frame 2, before frame 3
+    assert pauser.resumed_frames == [3]  # only the first frame after the pause
+    assert ctx.clock.frame == 5
+    names = [m.name for m in ctx.markers.markers]
+    assert names == ["PAUSE_START", "PAUSE_END"]
+
+
+def test_pause_menu_choice_ends_the_run(ctx):
+    assert MainLoop([Pauser(on_frame=1)], ctx, on_pause=lambda: "menu").run() == "menu"
+    assert ctx.clock.frame == 2
+
+
+def test_without_a_pause_menu_esc_stops(ctx):
+    assert MainLoop([Pauser(on_frame=1)], ctx).run() == "quit by operator"

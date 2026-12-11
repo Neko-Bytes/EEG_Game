@@ -37,6 +37,9 @@ class InputSystem(BaseSystem):
         self.state.control = self.device.poll(ctx.dt_s)
         if self.device.quit_requested:
             ctx.request_stop("quit by operator")
+        elif self.device.pause_requested:
+            self.device.pause_requested = False
+            ctx.request_pause()
 
     def teardown(self, ctx: LoopContext) -> None:
         self.device.close()
@@ -190,8 +193,10 @@ class FrameStatsSystem(BaseSystem):
         self._t0 = time.perf_counter()
 
     def tick(self, ctx: LoopContext) -> None:
-        self._frames += 1
         now = time.perf_counter()
+        if ctx.resumed:  # the pause is not a slow frame
+            self._last, self._t0, self._frames = 0.0, now, 0
+        self._frames += 1
         if self._last:
             self.frame_times_s.append(now - self._last)
         self._last = now

@@ -24,6 +24,7 @@ import logging
 import time
 from collections.abc import Callable, Sequence
 
+from ..core import markers
 from ..core.frame_profile import FrameProfile
 from .systems import LoopContext, System
 
@@ -38,6 +39,10 @@ class FramePacer:
         self._clock = clock
         self._next: float | None = None
         self.late_frames = 0
+
+    def reset(self) -> None:
+        """Start a fresh rhythm (after a pause), without counting a late frame."""
+        self._next = None
 
     def wait(self) -> None:
         now = self._clock()
@@ -62,7 +67,10 @@ class MainLoop:
         pacer: FramePacer | None = None,
         profile: FrameProfile | None = None,
         clock: Callable[[], float] = time.perf_counter,
+        on_pause: Callable[[], str] | None = None,
     ) -> None:
+        """on_pause: shows the pause menu and returns "resume" or why to stop (e.g. "menu",
+        "quit"). Without it, a pause request ends the run (Esc = stop)."""
         names = [s.name for s in systems]
         if len(set(names)) != len(names):
             raise ValueError(f"system names must be unique: {names}")
@@ -71,6 +79,7 @@ class MainLoop:
         self.pacer = pacer
         self.profile = profile
         self._clock = clock
+        self.on_pause = on_pause
 
     def run(self, max_frames: int | None = None, duration_s: float | None = None) -> str:
         """Run until a system requests a stop, or a frame/time limit is hit.
@@ -88,7 +97,10 @@ class MainLoop:
             start_time = ctx.clock.sim_time_s
             while not ctx.stopping:
                 self._tick_all(ctx)
+                ctx.resumed = False
                 ctx.clock.advance(ctx.dt_s)
+                if ctx.pause_requested:
+                    self._pause(ctx)
                 if max_frames is not None and ctx.clock.frame - start_frame >= max_frames:
                     ctx.request_stop("max_frames")
                 elapsed_s = ctx.clock.sim_time_s - start_time
@@ -109,6 +121,22 @@ class MainLoop:
                 except Exception:
                     log.exception("teardown of %s failed", system.name)
         return ctx.stop_reason or "stopped"
+
+    def _pause(self, ctx: LoopContext) -> None:
+        """Between frames: no system ticks, so CARLA (sync mode) and the clock stand still."""
+        ctx.pause_requested = False
+        if self.on_pause is None:
+            ctx.request_stop("quit by operator")
+            return
+        ctx.emit(markers.PAUSE_START)
+        choice = self.on_pause()
+        ctx.emit(markers.PAUSE_END, choice=choice)
+        if choice != "resume":
+            ctx.request_stop(choice)
+            return
+        ctx.resumed = True
+        if self.pacer is not None:
+            self.pacer.reset()
 
     def _tick_all(self, ctx: LoopContext) -> None:
         if self.profile is None:
