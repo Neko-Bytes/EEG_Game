@@ -64,7 +64,7 @@ def run_free_drive(
         if traffic:
             road_spots = road_spawn_points(sim.world.get_map())
             hidden_deg = s.display.fov_deg / 2 + s.traffic.view_margin_deg
-            city = CityTraffic.spawn(sim, s.traffic, ego.vehicle, road_spots, hidden_deg)
+            city = CityTraffic.spawn(sim, s.traffic, ego.vehicle, road_spots)
             if s.traffic.recycle_far_m > 0:
                 keeper = TrafficBubble(sim, city, s.traffic, road_spots, hidden_deg)
                 bubble = [

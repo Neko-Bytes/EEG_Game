@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 import math
 import random
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -76,19 +76,55 @@ class DriverView:
 
 @dataclass(frozen=True)
 class SpotRing:
-    """Where new traffic may appear: between min_m and max_m (0 = no limit) from the
-    driver and outside the view cone of hidden_half_angle_deg (0 = anywhere), so nothing
-    pops into existence in front of the driver."""
+    """Distance band around the driver where traffic may appear (max_m 0 = no limit)."""
 
     min_m: float
     max_m: float
-    hidden_half_angle_deg: float
 
     def accepts(self, view: DriverView, p: tuple[float, float]) -> bool:
         d = view.distance(p)
-        if d < self.min_m or (self.max_m > 0 and d > self.max_m):
+        return d >= self.min_m and (self.max_m <= 0 or d <= self.max_m)
+
+
+Hidden = Callable[[tuple[float, float]], bool]  # True if the driver cannot see this spot
+
+
+class SightCheck:
+    """Decides whether the driver can see a spot, GTA-style: outside the view cone it is
+    hidden; inside, it is hidden only if `blocked` (a line-of-sight ray, ~5.5 ms each in
+    CARLA) says a building, tree or hill is in the way. At most ray_budget rays per check
+    round; when they run out, in-view spots count as visible."""
+
+    def __init__(
+        self,
+        view: DriverView,
+        half_angle_deg: float,
+        blocked: Callable[[tuple[float, float]], bool],
+        ray_budget: int,
+    ) -> None:
+        self.view = view
+        self.half_angle_deg = half_angle_deg
+        self.blocked = blocked
+        self.rays_left = ray_budget
+        self.rays = 0
+        self.blocked_count = 0
+
+    def __call__(self, p: tuple[float, float]) -> bool:
+        if not self.view.can_see(p, self.half_angle_deg):
+            return True
+        if self.rays_left <= 0:
             return False
-        return self.hidden_half_angle_deg <= 0 or not view.can_see(p, self.hidden_half_angle_deg)
+        self.rays_left -= 1
+        self.rays += 1
+        hit = self.blocked(p)
+        self.blocked_count += hit
+        return hit
+
+
+def ahead_first(view: DriverView, spots: list[int], xy: Sequence[tuple[float, float]]) -> None:
+    """Sort spot indices in place: those ahead of the driver (within 90 deg) first, so new
+    traffic shows up where the driver is heading (keeps the shuffled order in each group)."""
+    spots.sort(key=lambda i: not view.can_see(xy[i], 90.0))
 
 
 def pick_spawn_points(
@@ -113,12 +149,14 @@ def plan_recycle(
     clearance_m: float,
     max_moves: int,
     rng: random.Random,
+    hidden: Hidden,
 ) -> list[tuple[int, int]]:
     """Traffic bubble on a big map: which far-away actors move to which free spot.
 
     Actors further than far_m from the driver (farthest first, at most max_moves) are
-    paired with candidate spots the ring accepts that are at least clearance_m from every
-    actor and from each other. Returns (actor index, spot index) pairs.
+    paired with spots in the ring that the driver cannot see (`hidden`), preferring spots
+    ahead, at least clearance_m from every actor and from each other.
+    Returns (actor index, spot index) pairs.
     """
     far = sorted(
         (i for i, p in enumerate(actors_xy) if view.distance(p) > far_m),
@@ -128,13 +166,14 @@ def plan_recycle(
         return []
     spots = [i for i, p in enumerate(candidates_xy) if ring.accepts(view, p)]
     rng.shuffle(spots)
+    ahead_first(view, spots, candidates_xy)
     taken: list[tuple[float, float]] = list(actors_xy)
     moves: list[tuple[int, int]] = []
     for spot in spots:
         if len(moves) == len(far):
             break
         p = candidates_xy[spot]
-        if all(math.hypot(p[0] - q[0], p[1] - q[1]) >= clearance_m for q in taken):
+        if all(math.hypot(p[0] - q[0], p[1] - q[1]) >= clearance_m for q in taken) and hidden(p):
             moves.append((far[len(moves)], spot))
             taken.append(p)
     return moves
@@ -166,11 +205,18 @@ class NavPool:
         ring: SpotRing,
         taken: Sequence[tuple[float, float]],
         clearance_m: float,
+        hidden: Hidden,
     ) -> tuple[float, float, float] | None:
-        """Remove and return a point the ring accepts, clear of everyone in `taken`."""
-        for i, p in enumerate(self.points):
-            if ring.accepts(view, p[:2]) and all(
-                math.hypot(p[0] - q[0], p[1] - q[1]) >= clearance_m for q in taken
+        """Remove and return a point in the ring that the driver cannot see, clear of
+        everyone in `taken`, preferring points ahead of the driver."""
+        order = list(range(len(self.points)))
+        ahead_first(view, order, [p[:2] for p in self.points])
+        for i in order:
+            p = self.points[i]
+            if (
+                ring.accepts(view, p[:2])
+                and all(math.hypot(p[0] - q[0], p[1] - q[1]) >= clearance_m for q in taken)
+                and hidden(p[:2])
             ):
                 return self.points.pop(i)
         return None
@@ -198,18 +244,20 @@ class CityTraffic:
         cfg: TrafficConfig,
         ego: Any,
         road_spots: Sequence[Any],
-        hidden_half_angle_deg: float,
     ) -> CityTraffic:
-        """road_spots: road_spawn_points(); hidden_half_angle_deg: nothing spawns inside
-        this cone in front of the driver (it would visibly drop into place)."""
+        """road_spots: road_spawn_points(). Traffic may start anywhere in the distance ring,
+        ahead too: this runs before the first picture, and the world steps
+        traffic_settle_frames afterwards so nothing is seen dropping into place."""
         rng = random.Random(cfg.seed)
         traffic = cls()
         sim.tick()  # a new actor reports location (0, 0, 0) until the world has stepped
         _configure_tm(sim, cfg)
         view = driver_view(ego)
-        ring = SpotRing(cfg.min_spawn_distance_m, cfg.max_spawn_distance_m, hidden_half_angle_deg)
+        ring = SpotRing(cfg.min_spawn_distance_m, cfg.max_spawn_distance_m)
         traffic._spawn_vehicles(sim, cfg, view, ring, road_spots, rng)
         traffic._spawn_walkers(sim, cfg, view, ring, rng)
+        for _ in range(cfg.traffic_settle_frames):
+            sim.tick()
         log.info(
             "traffic: %d vehicles, %d cyclists, %d pedestrians (asked %d/%d/%d, seed %d)",
             len(traffic.vehicles),
@@ -308,7 +356,7 @@ class CityTraffic:
 
         # never the whole map: the navmesh only exists near the streamed area (sim/CLAUDE.md)
         max_m = min(ring.max_m or cfg.walker_recycle_max_m, cfg.walker_recycle_max_m)
-        people_ring = SpotRing(ring.min_m, max_m, ring.hidden_half_angle_deg)
+        people_ring = SpotRing(ring.min_m, max_m)
         locations = near_navigation_points(
             world, view, people_ring, cfg.walkers, cfg.walker_search_draws
         )
@@ -372,10 +420,13 @@ class TrafficBubble:
         self._rng = random.Random(cfg.seed)
         self._road_spots = list(road_spots)
         self._road_xy = [(p.location.x, p.location.y) for p in self._road_spots]
-        self._car_ring = SpotRing(cfg.recycle_min_m, cfg.recycle_max_m, hidden_half_angle_deg)
-        self._walker_ring = SpotRing(
-            cfg.recycle_min_m, cfg.walker_recycle_max_m, hidden_half_angle_deg
-        )
+        self._hidden_half_angle_deg = hidden_half_angle_deg
+        self._car_ring = SpotRing(cfg.recycle_min_m, cfg.recycle_max_m)
+        self._walker_ring = SpotRing(cfg.recycle_min_m, cfg.walker_recycle_max_m)
+        self._ground_z = {(p.location.x, p.location.y): p.location.z for p in self._road_spots}
+        self._occluders = set(cfg.occluder_labels)
+        self.sight_rays = 0
+        self.sight_blocked = 0  # in-view spots hidden behind buildings etc.
         self._nav = NavPool(cfg.walker_recycle_max_m, cfg.walker_pool_capacity)
         self._controller_of = dict(zip(traffic.walkers, traffic.controllers, strict=True))
         self.moved_by_kind: dict[str, int] = {"car": 0, "person": 0}
@@ -395,9 +446,30 @@ class TrafficBubble:
         loc = self._sim.world.get_random_location_from_navigation()
         if loc is not None:
             self._nav.add(view, (loc.x, loc.y, loc.z))
+            self._ground_z[(loc.x, loc.y)] = loc.z
 
-    def step(self, view: DriverView) -> None:
+    def _sight(self, view: DriverView, eye: Any) -> SightCheck:
+        """Line of sight from the driver's eyes (camera) to roof height at a spot; only
+        tall things (buildings, trees, hills, ...) count as blocking."""
+        import carla
+
         cfg = self._cfg
+
+        def blocked(p: tuple[float, float]) -> bool:
+            z = self._ground_z.get(p, eye.z) + cfg.sight_target_height_m
+            target = carla.Location(p[0], p[1], z)
+            reach = eye.distance(target) - cfg.sight_margin_m
+            hits = self._sim.world.cast_ray(eye, target)
+            return any(
+                str(h.label) in self._occluders and eye.distance(h.location) < reach for h in hits
+            )
+
+        return SightCheck(view, self._hidden_half_angle_deg, blocked, cfg.sight_rays_per_round)
+
+    def step(self, view: DriverView, eye: Any) -> None:
+        """eye: carla.Location of the driver's camera."""
+        cfg = self._cfg
+        hidden = self._sight(view, eye)
         world = self._sim.world
         cars = list(world.get_actors(self._traffic.vehicles + self._traffic.cyclists))
         people = list(world.get_actors(self._traffic.walkers))
@@ -413,6 +485,7 @@ class TrafficBubble:
             cfg.recycle_clearance_m,
             cfg.recycle_max_per_round,
             self._rng,
+            hidden,
         )
         for actor_i, spot_i in moves:
             self._move_car(cars[actor_i], self._road_spots[spot_i])
@@ -424,12 +497,14 @@ class TrafficBubble:
         )
         for i in far[:budget]:
             taken = people_xy + cars_xy  # clear of everyone, incl. cars moved this round
-            spot = self._nav.take(view, self._walker_ring, taken, cfg.recycle_clearance_m)
+            spot = self._nav.take(view, self._walker_ring, taken, cfg.recycle_clearance_m, hidden)
             if spot is None:
                 break
             self._move_person(people[i], spot)
             people_xy[i] = spot[:2]
             self._check_people[people[i].id] = (spot[:2], 0)
+        self.sight_rays += hidden.rays
+        self.sight_blocked += hidden.blocked_count
 
     def _check_moved_people(self, people: list[Any], people_xy: list[tuple[float, float]]) -> None:
         now = {a.id: (a, p) for a, p in zip(people, people_xy, strict=True)}

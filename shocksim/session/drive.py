@@ -85,7 +85,7 @@ class TrafficBubbleSystem(BaseSystem):
         if now >= self._next_step_s:
             self._next_step_s = now + self.every_s
             self.ego.bring_spectator()  # keep streaming centred on the driver
-            self.bubble.step(view)
+            self.bubble.step(view, self.ego.camera.sensor.get_location())
         elif now >= self._next_sample_s:  # never both in one frame: each costs CARLA time
             self._next_sample_s = now + self.sample_every_s
             self.bubble.sample_navigation(view)
@@ -94,12 +94,15 @@ class TrafficBubbleSystem(BaseSystem):
         b = self.bubble
         log.info(
             "traffic bubble moved %d near the driver (%s); most moves of one actor: %d; "
-            "moved people walking afterwards: %d, not walking: %d",
+            "moved people walking afterwards: %d, not walking: %d; "
+            "line-of-sight rays %d, hidden behind buildings etc. %d",
             b.moved,
             ", ".join(f"{k} {n}" for k, n in b.moved_by_kind.items()),
             max(b.moves_per_actor.values(), default=0),
             b.people_walking,
             b.people_stuck,
+            b.sight_rays,
+            b.sight_blocked,
         )
 
 

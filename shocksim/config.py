@@ -174,6 +174,11 @@ class TrafficConfig:
     walker_recycle_max_m: float  # ...to a navmesh point at most this far from the driver
     walker_pool_capacity: int  # navmesh points kept for moving people
     nav_sample_every_s: float  # one ~10 ms navmesh draw this often while driving
+    traffic_settle_frames: int  # world steps after the first spawn, before the first picture
+    sight_rays_per_round: int  # line-of-sight tests per bubble round (~5.5 ms each)
+    sight_target_height_m: float  # rays aim at this height above a spot (a car's roof)
+    sight_margin_m: float  # hits this close to the spot do not count (the spot's own kerb)
+    occluder_labels: list[str]  # CARLA semantic labels that hide what is behind them
     view_margin_deg: float  # added to half the camera FOV: traffic never appears inside it
 
     def validate(self) -> None:

@@ -124,6 +124,14 @@ traffic:
   walker_recycle_max_m: 450.0
   walker_pool_capacity: 200
   nav_sample_every_s: 0.5      # 0.2 cost 1.8 ms per frame on average (98.6% smooth)
+  # GTA-style: traffic may appear anywhere the driver cannot see it: outside the view, or in
+  # view but behind a building/tree/hill (a line-of-sight ray from the driver's eyes to roof
+  # height, ~5.5 ms each). Spots ahead are preferred so traffic shows up where you head.
+  traffic_settle_frames: 30
+  sight_rays_per_round: 2
+  sight_target_height_m: 2.0
+  sight_margin_m: 3.0
+  occluder_labels: [Buildings, Walls, Vegetation, Terrain, Bridge, Static]   # not GuardRail: cars show above it
   view_margin_deg: 25.0        # nothing appears within half the camera FOV + this of the heading
 
 session:
