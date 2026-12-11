@@ -5,8 +5,9 @@ carla:
   host: localhost          # use the work PC's IP address when running from the laptop
   port: 2000
   timeout_s: 20.0
+  map_load_timeout_s: 240.0 # loading Town12 takes ~70 s
   cleanup_timeout_s: 5.0   # shorter wait when tidying up, so a crashed server does not hang the exit
-  map: Town10HD            # matched against the server's map list (e.g. Town10HD_Opt)
+  map: Town12              # big map (10 x 10 km); Town10HD_Opt is the small city (decided 2026-12-11)
   fixed_delta_s: 0.0333333 # one simulation step = one frame at 30 Hz (60 is too much for the
                           # RTX 5060 Ti at 1080p; measured 2026-12-07)
   traffic_manager_port: 8000
@@ -19,7 +20,7 @@ display:
   height_px: 1080
   fullscreen: true
   fov_deg: 90.0
-  dlss_enabled: false       # NVIDIA DLSS in the CARLA camera: renders smaller, upscales on the GPU
+  dlss_enabled: true        # NVIDIA DLSS in the CARLA camera: renders smaller, upscales on the GPU (8.6 vs 16 ms, 2026-12-11)
   dlss_screen_pct: 67.0     # render size in % of the display size when DLSS is on
   photodiode_enabled: true
   photodiode_size_px: 60
@@ -64,19 +65,19 @@ ego:
   max_brake_torque_nm: 1500.0
 
 traffic:
-  vehicles: 40
-  cyclists: 6
-  walkers: 60
+  vehicles: 10                 # Town12: more traffic costs CPU time and drops below 30 fps (2026-12-11)
+  cyclists: 2
+  walkers: 20
   seed: 1                      # same seed = same cars, bikes and people in the same places
   vehicle_types: [car, van, truck, bus, motorcycle]
   exclude_vehicles: [ambulance, firetruck, dodgecop]   # kept for events (ambulance in M5)
   min_spawn_distance_m: 30.0   # no traffic appears right next to the driver's car
-  max_spawn_distance_m: 0.0    # 0 = whole map (right for Town10HD)
+  max_spawn_distance_m: 250.0  # traffic starts around the driver (big map)
   speed_difference_pct: 10.0   # cars drive 10% below the speed limit (negative = faster)
   follow_distance_m: 2.5       # gap cars keep to the car in front when stopped
   cyclist_speed_difference_pct: 60.0   # bikes at 40% of the speed limit (~20 km/h in town)
   cyclist_lane_offset_m: 0.6   # bikes ride towards the right edge of the lane
-  hybrid_physics_radius_m: 0.0 # 0 = off; cars further than this skip full physics (saves fps)
+  hybrid_physics_radius_m: 70.0 # cars further than this skip full physics (saves CPU)
   walker_cross_factor: 0.05    # 5% of pedestrians cross the road away from crossings
   walker_speed_min_mps: 1.0
   walker_speed_max_mps: 1.6
@@ -85,7 +86,7 @@ traffic:
   walker_search_draws: 2000
   # Traffic bubble for big maps: cars, bikes and people left far behind are moved to free
   # spots around the driver, so the city stays alive wherever you drive. 0 = off.
-  recycle_far_m: 0.0
+  recycle_far_m: 300.0
   recycle_min_m: 120.0         # out of sight: never closer than this
   recycle_max_m: 250.0
   recycle_clearance_m: 15.0

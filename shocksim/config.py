@@ -25,6 +25,7 @@ class CarlaConfig:
     host: str
     port: int
     timeout_s: float
+    map_load_timeout_s: float  # loading a big map takes much longer than normal calls
     cleanup_timeout_s: float  # used while tidying up after a drive
     map: str
     fixed_delta_s: float

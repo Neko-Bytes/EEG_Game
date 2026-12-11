@@ -292,6 +292,8 @@ class TrafficBubble:
         self._walk_xy = [(loc.x, loc.y) for loc in self._walk_spots]
         self._controller_of = dict(zip(traffic.walkers, traffic.controllers, strict=True))
         self.moved = 0
+        self.moved_by_kind: dict[str, int] = {"car": 0, "person": 0}
+        self.moves_per_actor: dict[int, int] = {}
         log.info(
             "traffic bubble: %d road and %d pavement spots", len(self._road_xy), len(self._walk_xy)
         )
@@ -338,7 +340,7 @@ class TrafficBubble:
 
         car.set_target_velocity(carla.Vector3D())
         car.set_transform(spot)
-        self.moved += 1
+        self._count(car.id, "car")
 
     def _move_person(self, walker: Any, spot: Any) -> None:
         import carla
@@ -354,7 +356,12 @@ class TrafficBubble:
         dest = self._sim.world.get_random_location_from_navigation()
         if dest is not None:
             controller.go_to_location(dest)
+        self._count(walker.id, "person")
+
+    def _count(self, actor_id: int, kind: str) -> None:
         self.moved += 1
+        self.moved_by_kind[kind] += 1
+        self.moves_per_actor[actor_id] = self.moves_per_actor.get(actor_id, 0) + 1
 
 
 def near_navigation_points(world: Any, centre: Any, cfg: TrafficConfig, count: int) -> list[Any]:

@@ -36,7 +36,7 @@ def main() -> int:
 
     cfg = load_config()
     s = cfg.session
-    carla_cfg = replace(s.carla, timeout_s=max(s.carla.timeout_s, 120.0))  # big maps load slowly
+    carla_cfg = s.carla
     if args.map:
         carla_cfg = replace(carla_cfg, map=args.map)
     t = s.traffic

@@ -65,14 +65,18 @@ def connect(cfg: CarlaConfig) -> Any:
     return client
 
 
-def load_map(client: Any, wanted: str) -> Any:
+def load_map(client: Any, wanted: str, load_timeout_s: float, normal_timeout_s: float) -> Any:
     """Load the map unless it is already loaded (loading takes a while)."""
     world = client.get_world()
     target = resolve_map_name(wanted, list(client.get_available_maps()))
     current = world.get_map().name
     if current.rsplit("/", 1)[-1] != target.rsplit("/", 1)[-1]:
         log.info("loading map %s (was %s)", target, current)
-        world = client.load_world(target)
+        client.set_timeout(load_timeout_s)
+        try:
+            world = client.load_world(target)
+        finally:
+            client.set_timeout(normal_timeout_s)
     return world
 
 
@@ -97,7 +101,7 @@ def clear_leftovers(client: Any, world: Any) -> int:
 @contextmanager
 def carla_session(cfg: CarlaConfig) -> Iterator[CarlaHandles]:
     client = connect(cfg)
-    world = load_map(client, cfg.map)
+    world = load_map(client, cfg.map, cfg.map_load_timeout_s, cfg.timeout_s)
     original_settings = world.get_settings()
     traffic_manager = client.get_trafficmanager(cfg.traffic_manager_port)
     actors = ActorRegistry(client)

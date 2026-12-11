@@ -23,6 +23,8 @@ from shocksim.config import load_config  # noqa: E402
 READY_TIMEOUT_S = 180.0
 POLL_EVERY_S = 3.0
 STOP_WAIT_S = 3.0
+FROZEN_CHECK_S = 20.0  # a CARLA process that does not answer this long is restarted
+SERVER_IMAGE = "CarlaUnreal-Win64-Shipping.exe"
 
 
 def server_command(root: Path, quality: str, port: int) -> list[str]:
@@ -46,9 +48,19 @@ def wait_ready(host: str, port: int, timeout_s: float) -> str | None:
     return None
 
 
+def server_process_exists() -> bool:
+    out = subprocess.run(
+        ["tasklist", "/FI", f"IMAGENAME eq {SERVER_IMAGE}", "/NH"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    return SERVER_IMAGE.lower() in out.lower()
+
+
 def stop_server() -> None:
     """Close CARLA (both the launcher and the game process) and give Windows a moment."""
-    for image in ("CarlaUnreal-Win64-Shipping.exe", "CarlaUnreal.exe"):
+    for image in (SERVER_IMAGE, "CarlaUnreal.exe"):
         subprocess.run(["taskkill", "/IM", image, "/F"], capture_output=True, check=False)
     time.sleep(STOP_WAIT_S)
 
@@ -67,6 +79,12 @@ def main() -> int:
     if args.restart:
         stop_server()
     running = wait_ready(c.host, c.port, POLL_EVERY_S)
+    if running is None and server_process_exists():
+        print("CARLA is running but not answering; waiting a little longer...")
+        running = wait_ready(c.host, c.port, FROZEN_CHECK_S)
+        if running is None:
+            print("CARLA seems frozen; restarting it.")
+            stop_server()
     if running is not None:
         print(f"CARLA is already running (map {running}).")
         return 0

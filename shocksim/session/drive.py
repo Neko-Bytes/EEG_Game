@@ -80,7 +80,14 @@ class TrafficBubbleSystem(BaseSystem):
         self.bubble.step((loc.x, loc.y))
 
     def teardown(self, ctx: LoopContext) -> None:
-        log.info("traffic bubble moved %d car(s)/person(s) near the driver", self.bubble.moved)
+        b = self.bubble
+        most = max(b.moves_per_actor.values(), default=0)
+        log.info(
+            "traffic bubble moved %d near the driver (%s); most moves of one actor: %d",
+            b.moved,
+            ", ".join(f"{k} {n}" for k, n in b.moved_by_kind.items()),
+            most,
+        )
 
 
 class WorldWaitSystem(BaseSystem):
