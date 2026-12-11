@@ -79,6 +79,14 @@ when a decision changes, update this file in the same branch.
   rear-view mirror and the left side mirror, and only if they cost no fps or feel; otherwise
   skip them and tell the owner why.
 
+- **M2 build decisions (2026-12-11).** Default map Town10HD: whole-map traffic is natural and
+  smooth (99.9%); Town12 stays as the "big map" with the bubble, which is fragile by nature
+  (teleports, late navmesh streaming), so no more time goes into it unless the owner asks.
+  No mesh culling (pavements popped). Mirrors measured too expensive (86%), off (owner: both
+  or none). Launcher in Tk (ships with Python, native widgets), pygame only for the drive,
+  loading screen and pause. Sounds synthesised (no asset licences). Own test runs are short;
+  the owner's drive is the long test.
+
 ## Planned events (no custom animation needed)
 lead_brake, ped_dash (walker runs out from behind a parked vehicle), cyclist_swerve, red_light
 (car runs a red light), cut_in, oncoming_drift, ambulance (siren played by our audio, CARLA has
@@ -94,7 +102,7 @@ no event type twice in a row, types balanced; plan seeded by participant ID.
 |---|------|--------|
 | M0 | Foundation: config, markers, schedule, loop, event base, setup check | done: PR #1 |
 | M1 | Free drive with G923, driver camera, display, photodiode square | done: PR #2, #4 (PC setup), #5 (driving feel; tested 30 fps, owner OK) |
-| M2 | A playable driving game: maps, living city, car feel + gears, mirrors, menu, sound | in progress: m2b pedals + hidden spawning and m2c menu built, owner test said not good enough (traffic pops, brake weak, menu unclear); replanned 2026-12-11 |
+| M2 | A playable driving game: maps, living city, car feel + gears, mirrors, menu, sound | built 2026-12-11 on stacked branches m2-city .. m2-sound; waiting for the owner's test, then merge |
 | M3 | Event framework in use + first events + event sandbox tool | |
 | M4 | LSL markers and telemetry, photodiode timing test | |
 | M5 | Remaining events, sounds, scheduler wiring, baselines, blocks, surveys | |

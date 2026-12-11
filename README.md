@@ -76,11 +76,14 @@ This prints which event happens in which slot of each block and saves it to
 ## Quick start: double-click
 
 - **`Drive.bat`** (in this folder): starts CARLA with the study settings if it is not
-  running yet, then the drive (G923, full screen, traffic). **Esc** ends the drive.
+  running yet, then the **launcher** window: pick the map, start place, weather, traffic,
+  brake strength and sound volumes, then press **Start driving**. While driving: G923
+  paddles change gear (right R -> N -> D, left back; only nearly stopped), **Esc** pauses
+  (Resume / Back to launcher / Quit). Your choices are kept in `config/player.yaml`.
 - **`Stop CARLA.bat`**: closes the CARLA server when you are done.
 
 Tip: right-click `Drive.bat` > *Show more options* > *Send to* > *Desktop (create shortcut)*.
-Extra options work from a terminal too, e.g. `.\Drive.bat --windowed --minutes 5`.
+Extra options work from a terminal too, e.g. `.\Drive.bat --windowed`.
 
 ## 4. Drive
 

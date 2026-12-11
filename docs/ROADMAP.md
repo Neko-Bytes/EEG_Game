@@ -29,28 +29,27 @@ Measured 2026-12-11 (autopilot, High + DLSS, `tools/bench_drive.py`): Town10HD w
 Town12: at most 10 / 2 / 20 (traffic costs CPU there), needs the teleport bubble, which the
 owner still sees. Town15: 23.6 fps even empty (not usable). ClearNight costs 2-5 fps.
 
-Parts, in this order:
-- a. Maps: per-map profiles in config (start places, recommended traffic, which weathers).
-  Town10HD and Town12 (owner: both need realistic dense traffic and pedestrians, so find
-  out why Town12 traffic costs so much CPU and cut it). Town15 not offered.
-- b. Living city: whole-map persistent traffic on Town10HD (nothing teleports, so nothing
-  pops up), cars that never block junctions or stand still for no reason (find the cause in
-  the log first), parked cars along the kerbs (physics off: cheap), more people incl.
-  standing groups. Defaults = the densest measured smooth.
-- c. Car feel: brake reaches full force before the stiff end of the G923 pedal (a "brake
-  strength" setting), throttle as now; paddle gears D/N/R (right up, left down, only below
-  ~5 km/h), gear on screen; no creeping at start.
-- d. Mirrors (owner: only the inside rear-view and the left side mirror, only if they cost
-  no fps or feel; else skip with the reason): small rear-facing cameras (lower size, maybe
-  half rate, as racing games do); cost measured first; anything that appears must be hidden
-  from the mirrors too.
-- e. Game UI: easy menu with standard controls (tabs, sliders, drop-downs); every setting in
-  one place: map, start place, weather/time, traffic, graphics, mirrors, sound, brake
-  strength; each map's own defaults; Esc pause menu.
-- f. Sound: engine, road and wind, tyre screech, city ambience, each with a volume.
+Parts, in this order (status 2026-12-11, all built, waiting for the owner's test):
+- a. Maps: per-map profiles in session.yaml `maps` (start places, recommended traffic,
+  frame-rate limits). Town10HD (default) and Town12. Town15 not offered. Built (m2-city).
+- b. Living city: Town10HD has whole-map traffic (nothing is ever moved near the driver;
+  36 cars, 6 bikes, 70 walking, 20 standing: 99.9% of frames at 29+). Stuck cars (still 20 s,
+  no red light ahead) are moved where nobody sees them; queues at red lights are recognised.
+  Standing groups of people. Parked cars: Town10HD already has 47 + 30 trucks built in;
+  Town12 has no parking lanes, so none added. Town12 keeps the bubble (97.7%, thinner and
+  less natural; labelled so in the launcher). Far-mesh culling off (it made pavements pop).
+- c. Car feel: brake strength (full brake at 72% of the travel by default), R/N/D on the
+  paddles (E/Q on the keyboard), only below 5 km/h, gear next to the speed. Built.
+- d. Mirrors: built and measured: both mirrors 86% smooth instead of 99.9% (each is one more
+  full render in CARLA). Owner: both or none, so OFF (`mirrors.enabled`).
+- e. Launcher window (Tk): tabs Drive / Traffic / Car / Sound / Screen, drop-downs, sliders,
+  switches, recommended marks, warnings, tooltips; a map change brings its own defaults;
+  Esc pause: Resume / Back to launcher / Quit. Built.
+- f. Sound: synthesised engine (rpm layers), road and wind, tyre screech, city ambience, each
+  with a volume; silent while paused; 0.0 ms per frame. Built.
 
 Done when:
-- [ ] Tests for every pure part (settings, profiles, gears, mapping) pass without CARLA.
+- [x] Tests for every pure part (settings, profiles, gears, mapping, sound mix) pass without CARLA.
 - [ ] A 30-minute drive on the PC with the default settings: no crash, 29+ fps for 99% of
       frames (log in `logs/`), all actors removed afterwards.
 - [ ] Owner checks: traffic looks natural (nothing appears in view, nobody blocks for no

@@ -4,6 +4,25 @@ Newest first. Every work session adds an entry: date, branch/PR, what changed, w
 tested on the work PC and the result, problems left open. Keep entries short and factual so
 anyone (or any AI session) can see what happened and revert a change if needed.
 
+## 2026-12-11 · branches m2b-feel-spawning, m2c-game-menu, m2-city, m2-car-feel, m2-mirrors, m2-launcher, m2-sound (not merged, stacked)
+- m2b/m2c (earlier today): pedals untouched read as released, GTA-style hidden spawning,
+  pygame game menu and Esc pause. Owner test: not good enough (cars appearing/standing in
+  view, brake weak, menu hard to use, wanted maps); replanned M2.
+- m2-city: map profiles (Town10HD default, Town12); stuck-car repair with red-light queue
+  detection (Town10HD 3 min: 21 really stuck, 13/13 moved cars drove off); TM reset + road
+  height when moving cars; standing groups; mesh culling off after the owner saw pavements
+  popping. Town10HD 36/6/70/20: 99.96% at 29+. Town12 28/5/40/12: 97.7%, people missing after
+  a fresh map load (navmesh not streamed; search now ticks the world).
+- m2-car-feel: brake reach (full at 72% of travel), R/N/D paddles, gear on screen; reverse
+  and neutral checked in CARLA.
+- m2-mirrors: inside + left mirror cameras; 86% smooth -> off (owner: both or none).
+- m2-launcher: Tk launcher with tabs, tooltips, per-map defaults; smoke test found and fixed
+  a slider that changed a default while building. Full flow tested with simulated keys.
+- m2-sound: synthesised loops, 0.0 ms per frame; full flow 99.86% smooth.
+- Not tested by the owner yet; the 30-minute drive is the owner's test.
+- Open: G923 paddle button numbers (4 up / 5 down) unverified; Town12 traffic thinner;
+  owner actions: `tools/windows/gpu_timeout_10s.reg`, desktop shortcut.
+
 ## 2026-12-11 · branch m2a-traffic (merged to main)
 - Big map: Town12 at High + DLSS 67% (camera `enable_dlss`), 10 cars, 2 bikes, 20 people,
   ClearNoon weather. `tools/bench_drive.py` (autopilot): 98.4-99.4% of frames at 29+ fps.
