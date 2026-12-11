@@ -50,6 +50,8 @@ class DisplayConfig:
     height_px: int
     fullscreen: bool
     fov_deg: float
+    dlss_enabled: bool  # CARLA camera renders smaller and upscales with DLSS (RTX cards)
+    dlss_screen_pct: float  # render size in % of the display size when DLSS is on
     photodiode_enabled: bool
     photodiode_size_px: int
     photodiode_corner: Literal["top_left", "top_right", "bottom_left", "bottom_right"]
@@ -58,6 +60,7 @@ class DisplayConfig:
     def validate(self) -> None:
         require(self.width_px >= 640 and self.height_px >= 480, "display must be at least 640x480")
         require(30 <= self.fov_deg <= 150, "fov_deg: must be 30-150")
+        require(25 <= self.dlss_screen_pct <= 100, "dlss_screen_pct: must be 25-100")
         require(self.photodiode_size_px >= 10, "photodiode_size_px: must be at least 10")
 
 

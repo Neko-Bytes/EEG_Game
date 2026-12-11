@@ -18,6 +18,8 @@ display:
   height_px: 1080
   fullscreen: true
   fov_deg: 90.0
+  dlss_enabled: false       # NVIDIA DLSS in the CARLA camera: renders smaller, upscales on the GPU
+  dlss_screen_pct: 67.0     # render size in % of the display size when DLSS is on
   photodiode_enabled: true
   photodiode_size_px: 60
   photodiode_corner: bottom_right   # top_left | top_right | bottom_left | bottom_right

@@ -76,6 +76,24 @@ def load_map(client: Any, wanted: str) -> Any:
     return world
 
 
+# Actor kinds a drive spawns. The CARLA server on this PC is ours alone, so any of these
+# found at the start are leftovers from a run that was killed before its cleanup.
+LEFTOVER_PATTERNS = ("sensor.*", "controller.ai.walker", "walker.*", "vehicle.*")
+
+
+def clear_leftovers(client: Any, world: Any) -> int:
+    """Destroy cars, people and sensors left behind by a killed run. Needs one tick
+    beforehand: in sync mode the actor list is empty until the world has stepped."""
+    import carla
+
+    found = world.get_actors()
+    ids = [a.id for pattern in LEFTOVER_PATTERNS for a in found.filter(pattern)]
+    if ids:
+        client.apply_batch_sync([carla.command.DestroyActor(i) for i in ids], True)
+        log.warning("removed %d actor(s) left over from an earlier run that was killed", len(ids))
+    return len(ids)
+
+
 @contextmanager
 def carla_session(cfg: CarlaConfig) -> Iterator[CarlaHandles]:
     client = connect(cfg)
@@ -91,6 +109,8 @@ def carla_session(cfg: CarlaConfig) -> Iterator[CarlaHandles]:
         world.apply_settings(settings)
         traffic_manager.set_synchronous_mode(True)
         world.tick()  # apply settings before anything spawns
+        if clear_leftovers(client, world):
+            world.tick()
         yield CarlaHandles(client, world, traffic_manager, actors)
     finally:
         try:

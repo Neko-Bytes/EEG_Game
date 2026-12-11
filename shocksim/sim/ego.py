@@ -102,6 +102,10 @@ class EgoVehicle:
         cam_bp.set_attribute("image_size_x", str(display.width_px))
         cam_bp.set_attribute("image_size_y", str(display.height_px))
         cam_bp.set_attribute("fov", str(display.fov_deg))
+        if display.dlss_enabled:
+            cam_bp.set_attribute("enable_dlss", "true")
+            cam_bp.set_attribute("dlss_screen_percentage", str(display.dlss_screen_pct))
+            log.info("camera: DLSS on, rendering at %.0f%%", display.dlss_screen_pct)
         cam_tf = carla.Transform(
             carla.Location(x=ego.camera_x_m, y=ego.camera_y_m, z=ego.camera_z_m),
             carla.Rotation(pitch=ego.camera_pitch_deg),

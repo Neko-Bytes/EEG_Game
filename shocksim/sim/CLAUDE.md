@@ -13,6 +13,13 @@ same PR, so no session has to rediscover it. Facts only, with the date measured.
 - Walkers: spawning at pavement height collides; spawn `traffic.walker_spawn_height_m` above
   and let them settle a few frames. Pedestrians hit by cars may be removed by CARLA itself, so
   cleanup must tolerate actors that are already gone.
+- In sync mode `world.get_actors()` is EMPTY until the world has ticked once after connecting
+  (2026-12-11). Tick first, then list actors.
+- A run killed before cleanup (window closed while frozen, process stopped) leaves all its
+  actors in the server; the next drive then has double traffic, cars frozen at spawn points in
+  junctions and a lower frame rate. `carla_session` now removes them at start (2026-12-11).
+- `controller.ai.walker.stop()` raises "not attached to walker" if its walker is gone; when
+  clearing, just destroy (controllers first, then walkers).
 - The car's interior steering wheel does not animate from Python (owner accepted).
 - Ambulance, fire truck and police car blueprints are excluded from traffic (kept for events).
 
@@ -29,7 +36,10 @@ same PR, so no session has to rediscover it. Facts only, with the date measured.
 
 ## Performance (measured 2026-12-07, RTX 5060 Ti, 1080p, High)
 - Town10HD with 40 vehicles, 6 bikes, 60 walkers: 30 fps, 99.6% of frames at 29+ fps in
-  timed runs. A real drive on 2026-12-11 dipped to 26.7-28 fps for 40 s (to investigate).
+  timed runs. Autopilot runs on 2026-12-11 after 15:46 had leftover actors (up to double
+  traffic), so their 61-90% are not valid. The owner's 14:34 drive dip (26.7-28 fps) is
+  still unexplained. Profiling a slow run: the loop profile line in the log names the part
+  (world_step = waiting for CARLA's camera picture = render-bound).
 - Town12 / Town15 with traffic: ~21 fps, CPU-bound (Medium quality same). Not usable.
 - Sequential tick: 45 ms per frame; pipelined: 26 ms.
 
