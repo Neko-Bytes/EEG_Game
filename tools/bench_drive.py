@@ -32,6 +32,9 @@ def main() -> int:
     p.add_argument("--spawn-radius-m", type=float, help="traffic only within this distance")
     p.add_argument("--recycle-far-m", type=float, help="traffic bubble distance (0 = off)")
     p.add_argument("--dlss-pct", type=float, help="DLSS render size in %% (0 = DLSS off)")
+    p.add_argument("--tile-m", type=float, help="big maps: tile stream distance (0 = CARLA's)")
+    p.add_argument("--active-m", type=float, help="big maps: actor active distance (0 = CARLA's)")
+    p.add_argument("--cull-m", type=float, help="small objects culled beyond this (0 = never)")
     args = p.parse_args()
 
     cfg = load_config()
@@ -39,6 +42,13 @@ def main() -> int:
     carla_cfg = s.carla
     if args.map:
         carla_cfg = replace(carla_cfg, map=args.map)
+    for arg, field in (
+        ("tile_m", "tile_stream_distance_m"),
+        ("active_m", "actor_active_distance_m"),
+        ("cull_m", "max_culling_distance_m"),
+    ):
+        if getattr(args, arg) is not None:
+            carla_cfg = replace(carla_cfg, **{field: getattr(args, arg)})
     t = s.traffic
     t = replace(
         t,

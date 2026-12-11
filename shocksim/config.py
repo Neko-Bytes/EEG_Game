@@ -29,6 +29,12 @@ class CarlaConfig:
     timeout_s: float
     weather: str  # name of a carla.WeatherParameters preset, e.g. ClearNoon
     streaming_settle_frames: int  # steps after placing the car before spawning traffic
+    # big maps (Town12): how far around the car map tiles stay loaded, and how far other
+    # actors stay active (CARLA defaults 3000 m / 2000 m); 0 = leave CARLA's value
+    tile_stream_distance_m: float
+    actor_active_distance_m: float
+    # small objects further than this are not drawn (CARLA default 0 = never culled)
+    max_culling_distance_m: float
     map_load_timeout_s: float  # loading a big map takes much longer than normal calls
     cleanup_timeout_s: float  # used while tidying up after a drive
     map: str

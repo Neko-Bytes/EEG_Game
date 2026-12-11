@@ -7,6 +7,9 @@ carla:
   timeout_s: 20.0
   weather: ClearNoon       # a CARLA preset (ClearNoon, ClearSunset, CloudyNoon, ...); the map default is grey
   streaming_settle_frames: 60  # world steps after placing the car, so its area streams in
+  tile_stream_distance_m: 1000   # big maps: map loaded this far around the car (CARLA default 3000)
+  actor_active_distance_m: 0     # big maps: other actors active this far (0 = CARLA's 2000)
+  max_culling_distance_m: 200    # small objects further away are not drawn (CARLA default 0 = never)
   map_load_timeout_s: 240.0 # loading Town12 takes ~70 s
   cleanup_timeout_s: 5.0   # shorter wait when tidying up, so a crashed server does not hang the exit
   map: Town12              # big map (10 x 10 km); Town10HD_Opt is the small city (decided 2026-12-11)

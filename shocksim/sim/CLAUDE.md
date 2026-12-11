@@ -27,6 +27,12 @@ same PR, so no session has to rediscover it. Facts only, with the date measured.
   the spectator idles at (0, 0). `EgoVehicle.bring_spectator()` parks it on the car (start and
   every bubble round). `get_random_location_from_navigation()` costs ~17 ms async, ~9.5 ms
   sync: never call it many times in one frame (`NavPool` samples one every 0.5 s).
+- TRAP (2026-12-11): `bring_spectator()` right after spawning parked the spectator at (0, 0, 0)
+  (the new car's reported position), so Town12 downtown had NO navmesh: 0 pedestrians found,
+  respawned people not walking. `EgoVehicle.spawn` now parks it at the known start.
+- Town12 world settings defaults: tile_stream_distance 3000 m, actor_active_distance 2000 m,
+  max_culling_distance 0 (never cull). With 28 cars + 5 bikes (no people) Town12 holds 97.6%
+  of frames at 29+; tile 1000 m + cull 200 m: 98.9%, worst frame 83 -> 60 ms (2026-12-11).
 - Moving a pedestrian off the navmesh (e.g. onto a sidewalk waypoint) leaves the AI unable to
   steer; such people fall over or lie flat. Only move them onto navmesh points, 1 m above.
 - A walker `controller.start()` after `stop()` can be dropped; verify by displacement (velocity

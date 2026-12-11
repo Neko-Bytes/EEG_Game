@@ -106,6 +106,10 @@ class EgoVehicle:
 
         start = start_transform(world.get_map(), ego.start_places_xy_m[ego.start_place])
         vehicle = actors.add(world.spawn_actor(bp, start))
+        # The spectator streams the map and the pedestrian navmesh in (big maps). Use the
+        # known start: the new car reports (0, 0, 0) until the world has stepped, and the
+        # spectator parked there left Town12's downtown with no pavement (2026-12-11).
+        world.get_spectator().set_transform(start)
         apply_handling(vehicle, ego)
 
         cam_bp = library.find("sensor.camera.rgb")
@@ -141,7 +145,9 @@ class EgoVehicle:
     def bring_spectator(self) -> None:
         """Park CARLA's spectator on this car. Big maps stream in the world and the
         pedestrian navmesh around the spectator (~1 km); it idles at (0, 0) otherwise,
-        far from the driver and keeping a second area loaded (Town12, 2026-12-11)."""
+        far from the driver and keeping a second area loaded (Town12, 2026-12-11).
+        Only after the world has stepped: a new car reports (0, 0, 0) (spawn() handles
+        the start)."""
         self.vehicle.get_world().get_spectator().set_transform(self.vehicle.get_transform())
 
     def set_autopilot(self, traffic_manager: Any) -> None:

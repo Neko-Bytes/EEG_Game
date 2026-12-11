@@ -123,6 +123,11 @@ def carla_session(cfg: CarlaConfig) -> Iterator[CarlaHandles]:
         settings = world.get_settings()
         settings.synchronous_mode = True
         settings.fixed_delta_seconds = cfg.fixed_delta_s
+        if cfg.tile_stream_distance_m > 0:
+            settings.tile_stream_distance = cfg.tile_stream_distance_m
+        if cfg.actor_active_distance_m > 0:
+            settings.actor_active_distance = cfg.actor_active_distance_m
+        settings.max_culling_distance = cfg.max_culling_distance_m
         world.apply_settings(settings)
         traffic_manager.set_synchronous_mode(True)
         world.tick()  # apply settings before anything spawns
