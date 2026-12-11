@@ -15,6 +15,10 @@ anyone (or any AI session) can see what happened and revert a change if needed.
   `log-analyst` only for long logs; `reviewer` reads diff hunks, not whole files.
 - Skills: start-session uses status.py; next/end-session use check.py; setup-pc fixed
   (SSH login, CARLA path from PROJECT_CONTEXT, dev deps, git hooks).
+- Type checking: pyright 1.1.414 (pinned) in check.py, CI and the edit hook; fixed its 12 errors
+  (None checks, one dataclass check, test typing). No behaviour change.
+- Context trimming and tools not added (RTK, Caveman, Ponytail, pyright-lsp): see
+  docs/SETUP_CLAUDE_CODE.md. The settings for it are pasted by the owner.
 - Not applied (Claude may not edit its own settings): hooks block for `.claude/settings.json`;
   the owner adds it. Tested: hook scripts run from another folder; check.py all ok.
 - Found earlier today: the m2a-traffic branch had no WORKLOG entry; drive on 2026-12-11 ran

@@ -1,6 +1,6 @@
 """Run every repo check and print only what matters (keeps AI sessions cheap).
 
-    python tools/check.py          # format, lint, tests
+    python tools/check.py          # format, lint, types, tests
     python tools/check.py --no-fix # CI style: check formatting instead of applying it
 
 All passing prints one line. A failure prints the check's name and its last lines.
@@ -29,6 +29,7 @@ def main(argv: list[str]) -> int:
     checks = [
         ("format", ["ruff", "format", "-q", "."] if fix else ["ruff", "format", "--check", "."]),
         ("lint", ["ruff", "check", "-q", "--output-format", "concise", "."]),
+        ("types", ["pyright", "--pythonpath", sys.executable]),
         ("tests", ["pytest", "-q", "--tb=short", "-p", "no:cacheprovider"]),
     ]
     summary, failed = [], False

@@ -40,9 +40,44 @@ Good to know:
 - Hooks (in `.claude/settings.json`): at start, `python` is pointed at the repo's `.venv`; after
   every file edit, the Python file is formatted and lint problems go straight back to Claude.
   The git pre-commit hook in `.githooks/` blocks commits that fail the checks.
-- Fewer tokens per message: in Claude Code type `/mcp` and disable connectors this project does
-  not use (Figma, Claude Docs). Their instructions are otherwise sent with every message.
-  Keep the `carla` plugin.
+- Fewer tokens per message: see "Trimming what Claude loads" below.
+
+## Trimming what Claude loads (decided 2026-12-11)
+Every message carries the descriptions of all connectors, tools and skills that are switched on.
+For this project only CARLA, Python and GitHub matter, so the rest is switched off **for this
+folder only** in `.claude/settings.local.json` (personal file, not in git; Claude may not edit
+its own settings, so the owner pastes it):
+
+```json
+{
+  "disableClaudeAiConnectors": true,
+  "enableArtifact": false,
+  "syncClaudeAiSkills": false,
+  "skillOverrides": {
+    "dataviz": "off", "claude-api": "off", "claude-approvals": "off",
+    "plugin-authoring": "off", "workflow-authoring": "off", "claude-in-chrome": "off",
+    "schedule": "off", "keybindings-help": "off", "run": "off", "init": "off",
+    "loop": "user-invocable-only", "ship-local": "user-invocable-only",
+    "steward": "user-invocable-only", "fewer-permission-prompts": "user-invocable-only"
+  }
+}
+```
+- Off: Figma and Claude Docs connectors, the artifact publisher, Word/PowerPoint/Excel/Google/
+  browser/computer-use skills, chart and Claude-API skills. Turn one back on by deleting its line
+  (e.g. `dataviz` for the analysis charts in M6). Check the effect with `/context`.
+- Kept: the `carla` plugin, `code-review`, `simplify`, `security-review`, `update-config`, and
+  the project's own skills and two subagents.
+
+Tools looked at and not added (2026-12-11):
+- **RTK** (shell-output compressor): our `tools/status.py` and `tools/check.py` already print one
+  line when things are fine, Read/Grep are not covered by it, and it puts a third-party binary in
+  front of every shell command on the lab PC. Not worth it here.
+- **Caveman** (terse "caveman" replies): the owner is a beginner and needs plain explanations;
+  independent tests found ~4% real saving per session.
+- **Ponytail** (write-less-code rules): independent test ~10% cost saving; overlaps our own rules
+  and adds its own context. Revisit only if changes get bloated.
+- **pyright-lsp plugin**: replaced by pyright in `tools/check.py` and the edit hook (type errors
+  reported right after each edit), which avoids the plugin's reported Windows problems.
 
 The repo's `.claude/settings.json` allows routine commands without asking, asks before
 pushing (choose "always allow" for `git push` on the PC if you want fewer prompts), and blocks

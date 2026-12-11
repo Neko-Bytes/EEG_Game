@@ -56,7 +56,7 @@ inventing CARLA procedures, but keep this repo's architecture rules below.
 - Update `docs/PROJECT_CONTEXT.md` when a decision or milestone status changes.
 
 ## Checks
-    python tools/check.py        # format + lint + tests; one line when all pass
+    python tools/check.py        # format + lint + types (pyright) + tests; one line when all pass
 Run it after each step and before every commit. Hooks do the rest: after every Edit/Write the
 changed .py file is formatted and lint problems are reported at once; the git pre-commit hook
 (`.githooks/`, on via `git config core.hooksPath .githooks`) blocks commits that fail the checks.
