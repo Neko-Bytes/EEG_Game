@@ -1,9 +1,11 @@
 from shocksim.config import GameConfig, PlayerSettings
 from shocksim.core.game_settings import FPS_WARNING, RECOMMENDED, SettingsModel
 
-GAME = GameConfig(["ClearNoon", "WetNoon"], 40, 10, 60, 2, 5, 10, 2, 20)
+GAME = GameConfig(
+    "Town12", ["ClearNoon", "WetNoon"], ["WetNoon"], 40, 10, 60, 40, 2, 5, 10, 2, 20, 10
+)
 MODEL = SettingsModel(GAME, ["city", "highway"])
-START = PlayerSettings("city", "ClearNoon", 10, 2, 20)
+START = PlayerSettings("Town12", "city", "ClearNoon", 10, 2, 20, 10)
 
 
 def test_rows_mark_recommended_and_warn_above_smooth():
@@ -30,5 +32,5 @@ def test_lists_wrap_and_counts_stop_at_their_limits():
 
 
 def test_an_unknown_weather_moves_to_a_listed_one():
-    odd = PlayerSettings("city", "HardRainNight", 10, 2, 20)
+    odd = PlayerSettings("Town12", "city", "HardRainNight", 10, 2, 20, 10)
     assert MODEL.change(odd, 1, +1).weather == "ClearNoon"

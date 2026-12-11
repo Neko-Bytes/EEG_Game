@@ -16,7 +16,7 @@ from ..devices.controls import InputDevice
 from ..devices.display import Display
 from ..sim.ego import EgoVehicle
 from ..sim.stepper import PipelinedStepper
-from ..sim.traffic import TrafficBubble, driver_view
+from ..sim.traffic import TrafficKeeper, driver_view
 from .state import DriveState, PhotodiodeSink
 from .systems import BaseSystem, LoopContext
 
@@ -63,17 +63,17 @@ class VehicleControlSystem(BaseSystem):
             pass
 
 
-class TrafficBubbleSystem(BaseSystem):
-    """Big maps: collects pedestrian navmesh points and, every recycle_every_s, moves
-    traffic left far behind to spots near the driver (sim/traffic.py:TrafficBubble).
-    Runs between world wait and world step."""
+class TrafficKeeperSystem(BaseSystem):
+    """Every recycle_every_s: moves stuck cars away and, on big maps, traffic left far
+    behind to spots near the driver; in between it collects pedestrian navmesh points
+    (big maps only). See sim/traffic.py:TrafficKeeper. Runs between world wait and step."""
 
-    name = "traffic_bubble"
+    name = "traffic_keeper"
 
     def __init__(
-        self, bubble: TrafficBubble, ego: EgoVehicle, every_s: float, sample_every_s: float
+        self, keeper: TrafficKeeper, ego: EgoVehicle, every_s: float, sample_every_s: float
     ) -> None:
-        self.bubble = bubble
+        self.keeper = keeper
         self.ego = ego
         self.every_s = every_s
         self.sample_every_s = sample_every_s
@@ -87,26 +87,16 @@ class TrafficBubbleSystem(BaseSystem):
         view = driver_view(self.ego.vehicle)
         if now >= self._next_step_s:
             self._next_step_s = now + self.every_s
-            self.ego.bring_spectator()  # keep streaming centred on the driver
-            self.bubble.step(view, self.ego.camera.sensor.get_location())
-        elif now >= self._next_sample_s:  # never both in one frame: each costs CARLA time
+            if self.keeper.bubble:
+                self.ego.bring_spectator()  # keep streaming centred on the driver
+            eye = self.ego.camera.sensor.get_location()
+            self.keeper.step(view, eye, now, self.every_s)
+        elif self.keeper.bubble and now >= self._next_sample_s:  # never both in one frame
             self._next_sample_s = now + self.sample_every_s
-            self.bubble.sample_navigation(view)
+            self.keeper.sample_navigation(view)
 
     def teardown(self, ctx: LoopContext) -> None:
-        b = self.bubble
-        log.info(
-            "traffic bubble moved %d near the driver (%s); most moves of one actor: %d; "
-            "moved people walking afterwards: %d, not walking: %d; "
-            "line-of-sight rays %d, hidden behind buildings etc. %d",
-            b.moved,
-            ", ".join(f"{k} {n}" for k, n in b.moved_by_kind.items()),
-            max(b.moves_per_actor.values(), default=0),
-            b.people_walking,
-            b.people_stuck,
-            b.sight_rays,
-            b.sight_blocked,
-        )
+        log.info("traffic keeper: %s", self.keeper.summary())
 
 
 class WorldWaitSystem(BaseSystem):

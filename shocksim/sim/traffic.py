@@ -8,8 +8,9 @@ walker AI (one `controller.ai.walker` per pedestrian). Everything is seeded with
 ActorRegistry so `carla_session` removes it at the end.
 
 max_spawn_distance_m keeps traffic near the driver; 0 (whole map) suits Town10HD.
-On big maps (Town12) a light traffic set is kept around the driver by TrafficBubble,
-which moves far-away actors to free spots near the driver (recycle_far_m > 0).
+TrafficKeeper moves stuck cars out of the way on every map and, on big maps (Town12,
+recycle_far_m > 0), keeps the traffic around the driver by moving far-away actors to
+free spots near the driver, always where the driver cannot see.
 
 The choice functions at the top are pure Python and unit-tested without CARLA.
 """
@@ -150,18 +151,21 @@ def plan_recycle(
     max_moves: int,
     rng: random.Random,
     hidden: Hidden,
+    movers: Sequence[int] | None = None,
 ) -> list[tuple[int, int]]:
     """Traffic bubble on a big map: which far-away actors move to which free spot.
 
-    Actors further than far_m from the driver (farthest first, at most max_moves) are
-    paired with spots in the ring that the driver cannot see (`hidden`), preferring spots
-    ahead, at least clearance_m from every actor and from each other.
-    Returns (actor index, spot index) pairs.
+    Actors further than far_m from the driver (farthest first, at most max_moves; or the
+    given `movers`, e.g. stuck cars) are paired with spots in the ring that the driver
+    cannot see (`hidden`), preferring spots ahead, at least clearance_m from every actor
+    and from each other. Returns (actor index, spot index) pairs.
     """
-    far = sorted(
-        (i for i, p in enumerate(actors_xy) if view.distance(p) > far_m),
-        key=lambda i: -view.distance(actors_xy[i]),
-    )[:max_moves]
+    if movers is None:
+        movers = sorted(
+            (i for i, p in enumerate(actors_xy) if view.distance(p) > far_m),
+            key=lambda i: -view.distance(actors_xy[i]),
+        )
+    far = list(movers)[:max_moves]
     if not far:
         return []
     spots = [i for i, p in enumerate(candidates_xy) if ring.accepts(view, p)]
@@ -177,6 +181,46 @@ def plan_recycle(
             moves.append((far[len(moves)], spot))
             taken.append(p)
     return moves
+
+
+def group_spots(
+    center: tuple[float, float], size: int, spacing_m: float, rng: random.Random
+) -> list[tuple[float, float, float]]:
+    """Where the people of a standing group stand: (x, y, yaw_deg), evenly round a small
+    circle (spacing_m apart), each facing the middle as if talking. One person stands at
+    the centre facing a random way (someone waiting)."""
+    if size <= 1:
+        return [(center[0], center[1], rng.uniform(-180.0, 180.0))]
+    radius = spacing_m / (2.0 * math.sin(math.pi / size))
+    turn = rng.uniform(0.0, 2.0 * math.pi)
+    spots = []
+    for k in range(size):
+        a = turn + 2.0 * math.pi * k / size
+        x, y = center[0] + radius * math.cos(a), center[1] + radius * math.sin(a)
+        spots.append((x, y, math.degrees(a) + 180.0))  # looking back at the centre
+    return spots
+
+
+class StillWatch:
+    """How long each car has stood still for no reason (not at a red light). Cars stuck
+    longer than limit_s are reported; any movement or a red light resets the count."""
+
+    def __init__(self, limit_s: float, still_mps: float = 0.5) -> None:
+        self.limit_s = limit_s
+        self.still_mps = still_mps
+        self._still_s: dict[int, float] = {}
+
+    def update(self, cars: Sequence[tuple[int, float, bool]], dt_s: float) -> list[int]:
+        """cars: (id, speed m/s, waiting at a traffic light). Returns the stuck ids."""
+        now: dict[int, float] = {}
+        for car_id, speed, at_light in cars:
+            if speed < self.still_mps and not at_light:
+                now[car_id] = self._still_s.get(car_id, 0.0) + dt_s
+        self._still_s = now
+        return [i for i, s in now.items() if s >= self.limit_s]
+
+    def forget(self, car_id: int) -> None:
+        self._still_s.pop(car_id, None)
 
 
 class NavPool:
@@ -236,6 +280,7 @@ class CityTraffic:
     cyclists: list[int] = field(default_factory=list)
     walkers: list[int] = field(default_factory=list)
     controllers: list[int] = field(default_factory=list)
+    groups: list[list[int]] = field(default_factory=list)  # standing people, by group
 
     @classmethod
     def spawn(
@@ -243,6 +288,7 @@ class CityTraffic:
         sim: CarlaHandles,
         cfg: TrafficConfig,
         ego: Any,
+        town: Any,
         road_spots: Sequence[Any],
     ) -> CityTraffic:
         """road_spots: road_spawn_points(). Traffic may start anywhere in the distance ring,
@@ -255,17 +301,21 @@ class CityTraffic:
         view = driver_view(ego)
         ring = SpotRing(cfg.min_spawn_distance_m, cfg.max_spawn_distance_m)
         traffic._spawn_vehicles(sim, cfg, view, ring, road_spots, rng)
-        traffic._spawn_walkers(sim, cfg, view, ring, rng)
+        traffic._spawn_walkers(sim, cfg, town, view, ring, rng)
         for _ in range(cfg.traffic_settle_frames):
             sim.tick()
         log.info(
-            "traffic: %d vehicles, %d cyclists, %d pedestrians (asked %d/%d/%d, seed %d)",
+            "traffic: %d vehicles, %d cyclists, %d pedestrians walking, %d standing in %d "
+            "groups (asked %d/%d/%d/%d, seed %d)",
             len(traffic.vehicles),
             len(traffic.cyclists),
             len(traffic.walkers),
+            sum(len(g) for g in traffic.groups),
+            len(traffic.groups),
             cfg.vehicles,
             cfg.cyclists,
             cfg.walkers,
+            cfg.standing_people,
             cfg.seed,
         )
         return traffic
@@ -328,10 +378,7 @@ class CityTraffic:
             sim.actors.add(actor)
             if is_bike[actor.id]:
                 self.cyclists.append(actor.id)
-                tm = sim.traffic_manager
-                tm.vehicle_percentage_speed_difference(actor, cfg.cyclist_speed_difference_pct)
-                tm.auto_lane_change(actor, False)
-                tm.vehicle_lane_offset(actor, cfg.cyclist_lane_offset_m)
+                tune_cyclist(sim.traffic_manager, actor, cfg)
             else:
                 self.vehicles.append(actor.id)
 
@@ -339,11 +386,13 @@ class CityTraffic:
         self,
         sim: CarlaHandles,
         cfg: TrafficConfig,
+        town: Any,
         view: DriverView,
         ring: SpotRing,
         rng: random.Random,
     ) -> None:
-        if cfg.walkers == 0:
+        sizes = group_sizes(cfg.standing_people, cfg.standing_group_max, rng)
+        if cfg.walkers + len(sizes) == 0:
             return
         import carla
 
@@ -357,13 +406,18 @@ class CityTraffic:
         # never the whole map: the navmesh only exists near the streamed area (sim/CLAUDE.md)
         max_m = min(ring.max_m or cfg.walker_recycle_max_m, cfg.walker_recycle_max_m)
         people_ring = SpotRing(ring.min_m, max_m)
+        wanted = cfg.walkers + len(sizes)
         locations = near_navigation_points(
-            world, view, people_ring, cfg.walkers, cfg.walker_search_draws
+            world, view, people_ring, wanted, cfg.walker_search_draws, sim.tick
         )
-        if len(locations) < cfg.walkers:
-            log.warning(
-                "only %d pavement spots found for %d pedestrians", len(locations), cfg.walkers
-            )
+        if len(locations) < wanted:
+            log.warning("only %d pavement spots found for %d wanted", len(locations), wanted)
+        # standing groups first (few, and they make the street look lived in), then walkers
+        group_centres, locations = locations[: len(sizes)], locations[len(sizes) :]
+        for size, centre in zip(sizes, group_centres, strict=False):
+            group = spawn_group(sim, town, walker_bps, centre, size, cfg, rng)
+            if group:
+                self.groups.append(group)
         batch = []
         for loc in locations:
             bp = rng.choice(walker_bps)
@@ -396,14 +450,58 @@ class CityTraffic:
         self.controllers = [c for c, _ in pairs]
 
 
-class TrafficBubble:
-    """Big maps: keeps the city alive around the driver by moving cars, bikes and people
-    that were left far behind to free spots near the driver, always out of view.
+def group_sizes(people: int, largest: int, rng: random.Random) -> list[int]:
+    """Split `people` into standing groups of 1..largest (seeded)."""
+    sizes: list[int] = []
+    while sum(sizes) < people:
+        sizes.append(min(rng.randint(1, largest), people - sum(sizes)))
+    return sizes
 
-    Cars go to road spawn points outside junctions; people only to real navmesh points
-    from a NavPool (sample_navigation fills it, one ~10 ms draw per call). CARLA 1.0 has
-    no built-in way to do this (no dormant-actor respawn). Call the methods only between
-    the world wait and world step of a frame (see sim/CLAUDE.md).
+
+def spawn_group(
+    sim: CarlaHandles,
+    town: Any,
+    walker_bps: Sequence[Any],
+    centre: Any,
+    size: int,
+    cfg: TrafficConfig,
+    rng: random.Random,
+) -> list[int]:
+    """Standing people round a navmesh point, facing each other. They get no walker AI,
+    so they cost almost nothing. Nobody stands on a driving lane (the navmesh includes
+    crossings): such a group is left out. Returns the ids that spawned."""
+    import carla
+
+    spots = group_spots((centre.x, centre.y), size, cfg.standing_spacing_m, rng)
+    if any(on_driving_lane(town, x, y, centre.z) for x, y, _ in spots):
+        return []
+    batch = []
+    for x, y, yaw in spots:
+        bp = rng.choice(walker_bps)
+        if bp.has_attribute("is_invincible"):
+            bp.set_attribute("is_invincible", "false")
+        where = carla.Location(x, y, centre.z + cfg.walker_spawn_height_m)
+        batch.append(carla.command.SpawnActor(bp, carla.Transform(where, carla.Rotation(yaw=yaw))))
+    ids = [r.actor_id for r in sim.client.apply_batch_sync(batch, True) if not r.error]
+    for actor in sim.world.get_actors(ids):
+        sim.actors.add(actor)
+    return ids
+
+
+class TrafficKeeper:
+    """Keeps the traffic natural while driving, on every map. Call step() every few
+    seconds, only between the world wait and world step of a frame (sim/CLAUDE.md).
+
+    Every map: a car that stands still for stuck_after_s without a red light (a Traffic
+    Manager car that lost its way, or a jam) is moved to a free road spot nobody can see,
+    but only while nobody can see it either and it is not near the driver.
+
+    Big maps (recycle_far_m > 0, "the bubble"): cars, bikes, people and standing groups
+    left far behind are moved near the driver, always out of sight, and people missing
+    from the start (the navmesh had too few points then) are added. Cars go to road spawn
+    points outside junctions at road height (spawn points float 0.5-0.9 m up, so cars
+    dropped in); people only to real navmesh points from a NavPool (sample_navigation
+    fills it, one ~10 ms draw per call). CARLA 1.0 has no built-in way to do this.
     """
 
     def __init__(
@@ -411,20 +509,25 @@ class TrafficBubble:
         sim: CarlaHandles,
         traffic: CityTraffic,
         cfg: TrafficConfig,
+        town: Any,
         road_spots: Sequence[Any],
         hidden_half_angle_deg: float,
     ) -> None:
         self._sim = sim
         self._traffic = traffic
         self._cfg = cfg
+        self._town = town
+        self.bubble = cfg.recycle_far_m > 0
         self._rng = random.Random(cfg.seed)
         self._road_spots = list(road_spots)
         self._road_xy = [(p.location.x, p.location.y) for p in self._road_spots]
+        self._road_z = [town.get_waypoint(p.location).transform.location.z for p in road_spots]
         self._hidden_half_angle_deg = hidden_half_angle_deg
         self._car_ring = SpotRing(cfg.recycle_min_m, cfg.recycle_max_m)
         self._walker_ring = SpotRing(cfg.recycle_min_m, cfg.walker_recycle_max_m)
-        self._ground_z = {(p.location.x, p.location.y): p.location.z for p in self._road_spots}
+        self._ground_z = dict(zip(self._road_xy, self._road_z, strict=True))
         self._occluders = set(cfg.occluder_labels)
+        self._port = sim.traffic_manager.get_port()
         self.sight_rays = 0
         self.sight_blocked = 0  # in-view spots hidden behind buildings etc.
         self._nav = NavPool(cfg.walker_recycle_max_m, cfg.walker_pool_capacity)
@@ -432,19 +535,38 @@ class TrafficBubble:
         library = sim.world.get_blueprint_library()
         self._walker_bps = sorted(library.filter("walker.pedestrian.*"), key=lambda b: b.id)
         self._controller_bp = library.find("controller.ai.walker")
-        # people respawned last round, waiting for their AI (it needs the body to exist)
+        # people spawned last round, waiting for their AI (it needs the body to exist)
         self._pending_walkers: list[int] = []
-        self.moved_by_kind: dict[str, int] = {"car": 0, "person": 0}
+        self.moved_by_kind: dict[str, int] = {
+            "car": 0,
+            "stuck car": 0,
+            "person": 0,
+            "group": 0,
+            "new person": 0,
+        }
         self.moves_per_actor: dict[int, int] = {}
+        self._watch = StillWatch(cfg.stuck_after_s, cfg.still_speed_mps)
+        self.stuck_seen = 0  # cars that became stuck (moved or not)
+        self._stuck_logged: set[int] = set()
+        self.queued_at_red = 0  # long-still cars that were only queueing at a red light
+        self._queued_logged: set[int] = set()
+        # moved cars are checked until moved_check_s later: did they drive off?
+        self._check_cars: dict[int, tuple[tuple[float, float], float]] = {}
+        self.cars_driving = 0
+        self.cars_standing = 0
         # moved people are checked one round later: walking (moved >= walker_walking_min_m) or not;
         # a start() can be dropped silently (CARLA skill spawn-walkers), so retry once
         self._check_people: dict[int, tuple[tuple[float, float], int]] = {}
-        # the first-spawn pedestrians get the same check (are freshly spawned people reliable?)
         for walker in sim.world.get_actors(traffic.walkers):
             self._check_people[walker.id] = (_xy(walker), cfg.walker_restarts)
         self.people_walking = 0
         self.people_stuck = 0
-        log.info("traffic bubble: %d road spots outside junctions", len(self._road_xy))
+        self.spawn_failures = 0
+        log.info(
+            "traffic keeper: %d road spots outside junctions, bubble %s",
+            len(self._road_xy),
+            "on" if self.bubble else "off (whole-map traffic)",
+        )
 
     @property
     def moved(self) -> int:
@@ -474,17 +596,103 @@ class TrafficBubble:
 
         return SightCheck(view, self._hidden_half_angle_deg, blocked, cfg.sight_rays_per_round)
 
-    def step(self, view: DriverView, eye: Any) -> None:
-        """eye: carla.Location of the driver's camera."""
+    def step(self, view: DriverView, eye: Any, now_s: float, dt_s: float) -> None:
+        """eye: carla.Location of the driver's camera; dt_s: time since the last step."""
         cfg = self._cfg
         self._attach_pending_walkers()
         hidden = self._sight(view, eye)
-        world = self._sim.world
-        cars = list(world.get_actors(self._traffic.vehicles + self._traffic.cyclists))
-        people = list(world.get_actors(self._traffic.walkers))
-        cars_xy = [_xy(a) for a in cars]
+        cars = list(self._sim.world.get_actors(self._traffic.vehicles + self._traffic.cyclists))
+        cars_xy = []
+        for car in cars:
+            loc = car.get_location()
+            cars_xy.append((loc.x, loc.y))
+            self._ground_z[cars_xy[-1]] = loc.z
+        self._check_moved_cars(cars, cars_xy, now_s)
+        budget = cfg.recycle_max_per_round
+
+        status = [(a.id, _speed_mps(a), a.is_at_traffic_light()) for a in cars]
+        stuck = set(self._watch.update(status, dt_s))
+        # the first car at a red light says so (at_light above); the queue behind it does
+        # not, so look along the lane for a red light (only for the few still cars)
+        for a in cars:
+            if a.id in stuck and self._red_light_ahead(a):
+                stuck.discard(a.id)
+                self.queued_at_red += a.id not in self._queued_logged
+                self._queued_logged.add(a.id)
+        new_stuck = stuck - self._stuck_logged
+        self._stuck_logged = stuck
+        self.stuck_seen += len(new_stuck)
+        for i, a in enumerate(cars):
+            if a.id in new_stuck:
+                self._log_stuck(a, cars_xy[i], cars, cars_xy, view)
+        movers = [
+            i
+            for i, a in enumerate(cars)
+            if a.id in stuck
+            and view.distance(cars_xy[i]) >= cfg.stuck_min_distance_m
+            and hidden(cars_xy[i])
+        ]
+        budget -= self._move_cars(cars, cars_xy, view, hidden, budget, now_s, movers)
+        if self.bubble and budget > 0:
+            budget -= self._move_cars(cars, cars_xy, view, hidden, budget, now_s, None)
+        people = list(self._sim.world.get_actors(self._traffic.walkers))
         people_xy = [_xy(a) for a in people]
         self._check_moved_people(people, people_xy)
+        if self.bubble and budget > 0:
+            self._keep_people(view, hidden, cars_xy, people, people_xy, budget)
+        self.sight_rays += hidden.rays
+        self.sight_blocked += hidden.blocked_count
+
+    def _red_light_ahead(self, car: Any) -> bool:
+        import carla
+
+        wp = self._town.get_waypoint(car.get_location())
+        lights = self._sim.world.get_traffic_lights_from_waypoint(wp, self._cfg.queue_look_m)
+        return any(t.state != carla.TrafficLightState.Green for t in lights)
+
+    def _log_stuck(
+        self,
+        car: Any,
+        p: tuple[float, float],
+        cars: list[Any],
+        cars_xy: list[tuple[float, float]],
+        view: DriverView,
+    ) -> None:
+        """Why does a car stand still? Junction, a car close ahead (a queue), the driver."""
+        wp = self._town.get_waypoint(car.get_location())
+        yaw = math.radians(car.get_transform().rotation.yaw)
+        ahead = [
+            math.hypot(q[0] - p[0], q[1] - p[1])
+            for q, other in zip(cars_xy, cars, strict=True)
+            if other.id != car.id
+            and (q[0] - p[0]) * math.cos(yaw) + (q[1] - p[1]) * math.sin(yaw) > 0
+        ]
+        log.info(
+            "stuck car %d (%s) at (%.0f, %.0f): in junction %s, nearest car ahead %.0f m, "
+            "driver %.0f m away",
+            car.id,
+            car.type_id,
+            p[0],
+            p[1],
+            wp.is_junction,
+            min(ahead, default=-1.0),
+            view.distance(p),
+        )
+
+    def _move_cars(
+        self,
+        cars: list[Any],
+        cars_xy: list[tuple[float, float]],
+        view: DriverView,
+        hidden: Hidden,
+        budget: int,
+        now_s: float,
+        movers: list[int] | None,
+    ) -> int:
+        """Stuck cars (movers) or, with movers None, cars left far behind. Returns moves."""
+        if movers is not None and not movers:
+            return 0
+        cfg = self._cfg
         moves = plan_recycle(
             cars_xy,
             view,
@@ -492,27 +700,104 @@ class TrafficBubble:
             cfg.recycle_far_m,
             self._car_ring,
             cfg.recycle_clearance_m,
-            cfg.recycle_max_per_round,
+            budget,
             self._rng,
             hidden,
+            movers,
         )
         for actor_i, spot_i in moves:
-            self._move_car(cars[actor_i], self._road_spots[spot_i])
+            self._move_car(cars[actor_i], spot_i, now_s, "car" if movers is None else "stuck car")
             cars_xy[actor_i] = self._road_xy[spot_i]
-        budget = cfg.recycle_max_per_round - len(moves)
+        return len(moves)
+
+    def _move_car(self, car: Any, spot_i: int, now_s: float, kind: str) -> None:
+        """Teleport a Traffic Manager car. Autopilot off and on again, so the TM forgets
+        the route it was following at the old place (else the car may stand still or
+        steer back towards it), and road height, so it does not drop in."""
+        import carla
+
+        spot = self._road_spots[spot_i]
+        car.set_autopilot(False, self._port)
+        car.set_target_velocity(carla.Vector3D())
+        car.set_target_angular_velocity(carla.Vector3D())
+        x, y = self._road_xy[spot_i]
+        where = carla.Location(x, y, self._road_z[spot_i] + self._cfg.move_lift_m)
+        car.set_transform(carla.Transform(where, spot.rotation))
+        car.set_autopilot(True, self._port)
+        if car.id in self._traffic.cyclists:
+            tune_cyclist(self._sim.traffic_manager, car, self._cfg)
+        self._watch.forget(car.id)
+        self._check_cars[car.id] = (self._road_xy[spot_i], now_s + self._cfg.moved_check_s)
+        self._count(car.id, kind)
+
+    def _check_moved_cars(
+        self, cars: list[Any], cars_xy: list[tuple[float, float]], now_s: float
+    ) -> None:
+        now = {a.id: p for a, p in zip(cars, cars_xy, strict=True)}
+        for car_id, (start, due_s) in list(self._check_cars.items()):
+            p = now.get(car_id)
+            if p is None:
+                del self._check_cars[car_id]
+            elif math.hypot(p[0] - start[0], p[1] - start[1]) >= self._cfg.moved_drive_min_m:
+                self.cars_driving += 1
+                del self._check_cars[car_id]
+            elif now_s >= due_s:
+                self.cars_standing += 1
+                waited_s = now_s - due_s + self._cfg.moved_check_s
+                log.info("moved car %d has not driven off after %.0f s", car_id, waited_s)
+                del self._check_cars[car_id]
+
+    def _keep_people(
+        self,
+        view: DriverView,
+        hidden: Hidden,
+        cars_xy: list[tuple[float, float]],
+        people: list[Any],
+        people_xy: list[tuple[float, float]],
+        budget: int,
+    ) -> None:
+        """Bubble for people: far walkers and groups come near (hidden), missing walkers
+        are added, as far as the round's move budget allows."""
+        cfg = self._cfg
+        world = self._sim.world
+        standing = [list(world.get_actors(g)) for g in self._traffic.groups]
+        standing_xy = [_xy(a) for g in standing for a in g]
+        taken = people_xy + cars_xy + standing_xy  # clear of everyone, incl. moves this round
+
+        def take() -> tuple[float, float, float] | None:
+            ring = self._walker_ring
+            spot = self._nav.take(view, ring, taken, cfg.recycle_clearance_m, hidden)
+            if spot is not None:
+                taken.append(spot[:2])
+            return spot
+
         far = sorted(
             (i for i, p in enumerate(people_xy) if view.distance(p) > cfg.walker_recycle_far_m),
             key=lambda i: -view.distance(people_xy[i]),
         )
-        for i in far[:budget]:
-            taken = people_xy + cars_xy  # clear of everyone, incl. cars moved this round
-            spot = self._nav.take(view, self._walker_ring, taken, cfg.recycle_clearance_m, hidden)
-            if spot is None:
-                break
-            self._respawn_person(people[i], spot)
-            people_xy[i] = spot[:2]
-        self.sight_rays += hidden.rays
-        self.sight_blocked += hidden.blocked_count
+        for i in far:
+            if budget <= 0 or (spot := take()) is None:
+                return
+            self._destroy_person(people[i])
+            self._spawn_person(spot, "person")
+            budget -= 1
+        for g, members in enumerate(standing):
+            if budget <= 0:
+                return
+            if not members:
+                continue
+            if view.distance(_xy(members[0])) > cfg.walker_recycle_far_m:
+                if (spot := take()) is None:
+                    return
+                for m in members:
+                    self._sim.actors.destroy(m)
+                self._traffic.groups[g] = self._spawn_group(spot, len(members))
+                budget -= 1
+        missing = cfg.walkers - len(self._traffic.walkers) - len(self._pending_walkers)
+        for _ in range(min(missing, budget)):
+            if (spot := take()) is None:
+                return
+            self._spawn_person(spot, "new person")
 
     def _check_moved_people(self, people: list[Any], people_xy: list[tuple[float, float]]) -> None:
         now = {a.id: (a, p) for a, p in zip(people, people_xy, strict=True)}
@@ -529,19 +814,9 @@ class TrafficBubble:
             else:
                 self.people_stuck += 1
 
-    def _move_car(self, car: Any, spot: Any) -> None:
-        import carla
-
-        car.set_target_velocity(carla.Vector3D())
-        car.set_transform(spot)
-        self._count(car.id, "car")
-
-    def _respawn_person(self, walker: Any, spot: tuple[float, float, float]) -> None:
-        """Replace a far pedestrian with a new one at a hidden navmesh spot. Teleporting
-        a walker (AI stop, move, start) left ~half of them standing (2026-12-11); a fresh
-        spawn walks reliably. Its AI is attached next round (_attach_pending_walkers)."""
-        import carla
-
+    def _destroy_person(self, walker: Any) -> None:
+        """Teleporting a walker (AI stop, move, start) left ~half of them standing
+        (2026-12-11); a fresh spawn walks reliably, so far people are replaced."""
         actors = self._sim.actors
         controller = self._sim.world.get_actor(self._controller_of.pop(walker.id, 0))
         if controller is not None:
@@ -550,6 +825,11 @@ class TrafficBubble:
             self._traffic.controllers.remove(controller.id)
         actors.destroy(walker)
         self._traffic.walkers.remove(walker.id)
+
+    def _spawn_person(self, spot: tuple[float, float, float], kind: str) -> None:
+        """A new walking person at a navmesh point; its AI is attached next round."""
+        import carla
+
         x, y, z = spot
         bp = self._rng.choice(self._walker_bps)
         if bp.has_attribute("is_invincible"):
@@ -557,10 +837,22 @@ class TrafficBubble:
         where = carla.Transform(carla.Location(x, y, z + self._cfg.walker_spawn_height_m))
         new = self._sim.world.try_spawn_actor(bp, where)
         if new is None:
+            self.spawn_failures += 1
             return
-        actors.add(new)
+        self._sim.actors.add(new)
         self._pending_walkers.append(new.id)
-        self._count(new.id, "person")
+        self._count(new.id, kind)
+
+    def _spawn_group(self, spot: tuple[float, float, float], size: int) -> list[int]:
+        import carla
+
+        centre = carla.Location(*spot)
+        ids = spawn_group(
+            self._sim, self._town, self._walker_bps, centre, size, self._cfg, self._rng
+        )
+        for i in ids:
+            self._count(i, "group")
+        return ids
 
     def _attach_pending_walkers(self) -> None:
         import carla
@@ -597,6 +889,43 @@ class TrafficBubble:
         self.moved_by_kind[kind] += 1
         self.moves_per_actor[actor_id] = self.moves_per_actor.get(actor_id, 0) + 1
 
+    def summary(self) -> str:
+        most = max(self.moves_per_actor.values(), default=0)
+        return (
+            f"moved {self.moved} ("
+            + ", ".join(f"{k} {n}" for k, n in self.moved_by_kind.items())
+            + f"); most moves of one actor: {most}; "
+            f"stuck cars seen {self.stuck_seen} "
+            f"(+{self.queued_at_red} only queueing at red); "
+            f"moved cars driving off {self.cars_driving}, "
+            f"not {self.cars_standing}; moved people walking {self.people_walking}, "
+            f"not {self.people_stuck}; failed person spawns {self.spawn_failures}; "
+            f"line-of-sight rays {self.sight_rays}, "
+            f"hidden behind buildings etc. {self.sight_blocked}"
+        )
+
+
+def _speed_mps(actor: Any) -> float:
+    v = actor.get_velocity()
+    return math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+
+
+def tune_cyclist(tm: Any, actor: Any, cfg: TrafficConfig) -> None:
+    """Bikes ride slower, keep their lane and stay towards its right edge."""
+    tm.vehicle_percentage_speed_difference(actor, cfg.cyclist_speed_difference_pct)
+    tm.auto_lane_change(actor, False)
+    tm.vehicle_lane_offset(actor, cfg.cyclist_lane_offset_m)
+
+
+def on_driving_lane(town: Any, x: float, y: float, z: float) -> bool:
+    """True if map point (x, y, z) lies on a driving lane (not pavement)."""
+    import carla
+
+    wp = town.get_waypoint(
+        carla.Location(x, y, z), project_to_road=False, lane_type=carla.LaneType.Driving
+    )
+    return wp is not None
+
 
 def _xy(actor: Any) -> tuple[float, float]:
     loc = actor.get_location()
@@ -604,12 +933,22 @@ def _xy(actor: Any) -> tuple[float, float]:
 
 
 def near_navigation_points(
-    world: Any, view: DriverView, ring: SpotRing, count: int, max_draws: int
+    world: Any,
+    view: DriverView,
+    ring: SpotRing,
+    count: int,
+    max_draws: int,
+    tick: Callable[[], Any] | None = None,
+    tick_every: int = 30,
 ) -> list[Any]:
     """Up to `count` random pedestrian navmesh points that the ring accepts (near the
-    driver, out of view). Each draw costs ~10 ms, so the search stops at max_draws."""
+    driver). Each draw costs ~10 ms, so the search stops at max_draws. tick steps the
+    world every tick_every draws, so a freshly loaded big map keeps streaming its navmesh
+    in meanwhile (Town12 right after loading: 1 of 45 found, 2026-12-11)."""
     found: list[Any] = []
-    for _ in range(max_draws):
+    for n in range(max_draws):
+        if tick is not None and n and n % tick_every == 0:
+            tick()
         loc = world.get_random_location_from_navigation()
         if loc is not None and ring.accepts(view, (loc.x, loc.y)):
             found.append(loc)

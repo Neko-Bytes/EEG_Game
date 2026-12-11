@@ -28,7 +28,7 @@ def test_without_a_file_the_defaults_come_from_session_yaml(config_dir: Path) ->
 
 def test_saved_choices_round_trip_and_apply(config_dir: Path) -> None:
     cfg = load_config(config_dir)
-    chosen = PlayerSettings("highway", "ClearSunset", 6, 1, 10)
+    chosen = PlayerSettings("Town12", "highway", "ClearSunset", 6, 1, 10, 4)
     save_player(chosen, config_dir)
     assert load_player(cfg, config_dir) == chosen
     applied = chosen.apply(cfg).session
@@ -54,3 +54,31 @@ def test_an_impossible_choice_is_reported(config_dir: Path) -> None:
     (config_dir / PLAYER_FILE).write_text("start_place: moon\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="player.yaml"):
         load_player(cfg, config_dir)
+
+
+def test_each_map_brings_its_own_defaults(config_dir: Path) -> None:
+    cfg = load_config(config_dir)
+    small = PlayerSettings.defaults(cfg, "Town10HD")
+    big = PlayerSettings.defaults(cfg, "Town12")
+    assert small.map == "Town10HD" and big.map == "Town12"
+    assert small.start_place in cfg.with_map("Town10HD").session.ego.start_places_xy_m
+    applied = small.apply(cfg).session
+    assert applied.carla.map == "Town10HD_Opt"
+    assert applied.traffic.recycle_far_m == 0  # whole-map traffic: no bubble
+    assert big.apply(cfg).session.traffic.recycle_far_m > 0
+
+
+def test_a_saved_map_that_is_gone_falls_back_to_the_default(config_dir: Path) -> None:
+    cfg = load_config(config_dir)
+    (config_dir / PLAYER_FILE).write_text("map: Town99\nstart_place: x\n", encoding="utf-8")
+    assert load_player(cfg, config_dir) == PlayerSettings.defaults(cfg)
+
+
+def test_a_map_profile_with_an_unknown_key_is_reported(config_dir: Path) -> None:
+    path = config_dir / "session.yaml"
+    text = path.read_text(encoding="utf-8").replace(
+        "carla: {map: Town12}", "carla: {map: Town12, mapp: 1}"
+    )
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ConfigError, match="maps.Town12"):
+        load_config(config_dir)

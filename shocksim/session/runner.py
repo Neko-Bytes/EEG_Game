@@ -21,12 +21,12 @@ from ..devices.menu import QUIT, TO_MENU, GameMenu
 from ..sim.connection import CarlaHandles, carla_session
 from ..sim.ego import EgoVehicle
 from ..sim.stepper import PIPELINE_DELAY_FRAMES, PipelinedStepper
-from ..sim.traffic import CityTraffic, TrafficBubble, road_spawn_points
+from ..sim.traffic import CityTraffic, TrafficKeeper, road_spawn_points
 from .drive import (
     DisplaySystem,
     FrameStatsSystem,
     InputSystem,
-    TrafficBubbleSystem,
+    TrafficKeeperSystem,
     VehicleControlSystem,
     WorldStepSystem,
     WorldWaitSystem,
@@ -69,25 +69,22 @@ def run_free_drive(
             ego = EgoVehicle.spawn(sim.world, sim.actors, s.ego, s.display)
             for _ in range(s.carla.streaming_settle_frames):  # let the area around the car load
                 sim.tick()
-            bubble: list[BaseSystem] = []
+            keep: list[BaseSystem] = []
             if traffic:
-                road_spots = road_spawn_points(sim.world.get_map())
+                town = sim.world.get_map()
+                road_spots = road_spawn_points(town)
                 hidden_deg = s.display.fov_deg / 2 + s.traffic.view_margin_deg
-                city = CityTraffic.spawn(sim, s.traffic, ego.vehicle, road_spots)
-                if s.traffic.recycle_far_m > 0:
-                    keeper = TrafficBubble(sim, city, s.traffic, road_spots, hidden_deg)
-                    bubble = [
-                        TrafficBubbleSystem(
-                            keeper, ego, s.traffic.recycle_every_s, s.traffic.nav_sample_every_s
-                        )
-                    ]
-            return sim, ego, bubble
+                city = CityTraffic.spawn(sim, s.traffic, ego.vehicle, town, road_spots)
+                keeper = TrafficKeeper(sim, city, s.traffic, town, road_spots, hidden_deg)
+                t = s.traffic
+                keep = [TrafficKeeperSystem(keeper, ego, t.recycle_every_s, t.nav_sample_every_s)]
+            return sim, ego, keep
 
         if menu is None:
-            sim, ego, bubble = prepare()
+            sim, ego, keep = prepare()
         else:
             wait = "Starting the city with your settings (about a minute the first time)"
-            sim, ego, bubble = menu.while_loading(prepare, wait)
+            sim, ego, keep = menu.while_loading(prepare, wait)
             if menu.quit_requested:
                 return QUIT
         stepper = PipelinedStepper(sim.tick)
@@ -106,7 +103,7 @@ def run_free_drive(
             stats,
             InputSystem(make_input_device(controls), state),
             WorldWaitSystem(stepper, ego, state),
-            *bubble,
+            *keep,
             *control,
             WorldStepSystem(stepper, ego, state),
         ]
@@ -131,7 +128,8 @@ def run_game(cfg: AppConfig, config_dir: Path | None = None) -> None:
     """The game: main menu (Play / Settings / Quit), then drives without a time limit until
     the player quits. Settings are saved in config/player.yaml."""
     player = load_player(cfg, config_dir)
-    model = SettingsModel(cfg.session.game, list(cfg.session.ego.start_places_xy_m))
+    here = cfg.with_map(player.map).session
+    model = SettingsModel(here.game, list(here.ego.start_places_xy_m))
     menu = GameMenu(cfg.session.display)
     menu.open()
     try:

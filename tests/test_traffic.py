@@ -16,7 +16,9 @@ from shocksim.sim.traffic import (
     DriverView,
     SightCheck,
     SpotRing,
+    StillWatch,
     cyclist_pool,
+    group_spots,
     pick_spawn_points,
     plan_recycle,
     vehicle_pool,
@@ -261,3 +263,39 @@ def test_nav_pool_take_respects_ring_view_and_clearance():
     assert pool.take(ORIGIN, ring, [(-205.0, 0.0)], 20.0, hidden) == (-300.0, 0.0, 1.0)
     assert pool.take(ORIGIN, ring, [(-205.0, 0.0)], 20.0, hidden) is None
     assert len(pool.points) == 3
+
+
+def test_standing_groups_face_each_other_at_the_spacing():
+    import math
+
+    spots = group_spots((10.0, 20.0), 3, 1.1, random.Random(1))
+    assert len(spots) == 3
+    for i, (x, y, yaw) in enumerate(spots):
+        nx, ny, _ = spots[(i + 1) % 3]
+        assert math.hypot(nx - x, ny - y) == pytest.approx(1.1)
+        to_centre = math.degrees(math.atan2(20.0 - y, 10.0 - x))
+        assert (yaw - to_centre + 180) % 360 - 180 == pytest.approx(0.0, abs=1e-6)
+    (alone,) = group_spots((1.0, 2.0), 1, 1.1, random.Random(1))
+    assert alone[:2] == (1.0, 2.0)
+
+
+def test_still_watch_reports_cars_stuck_for_no_reason():
+    watch = StillWatch(limit_s=6.0)
+    for _ in range(2):
+        assert watch.update([(1, 0.0, False), (2, 0.0, True), (3, 9.0, False)], 2.0) == []
+    assert watch.update([(1, 0.0, False), (2, 0.0, True), (3, 0.0, False)], 2.0) == [1]
+    assert watch.update([(1, 3.0, False)], 2.0) == []  # it drove off: the count starts again
+    watch.update([(4, 0.0, False)], 6.0)
+    watch.forget(4)
+    assert watch.update([(4, 0.0, False)], 2.0) == []
+
+
+def test_recycle_moves_the_given_movers_even_when_near():
+    view = DriverView(0.0, 0.0, 0.0)
+    actors = [(10.0, 0.0), (500.0, 0.0)]
+    spots = [(-150.0, 0.0), (-160.0, 40.0)]
+    ring = SpotRing(120.0, 250.0)
+    moves = plan_recycle(
+        actors, view, spots, 400.0, ring, 15.0, 3, random.Random(1), everywhere, movers=[0]
+    )
+    assert [a for a, _ in moves] == [0]  # only the stuck one, though the other is far

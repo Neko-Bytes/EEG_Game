@@ -33,6 +33,21 @@ same PR, so no session has to rediscover it. Facts only, with the date measured.
 - Town12 world settings defaults: tile_stream_distance 3000 m, actor_active_distance 2000 m,
   max_culling_distance 0 (never cull). With 28 cars + 5 bikes (no people) Town12 holds 97.6%
   of frames at 29+; tile 1000 m + cull 200 m: 98.9%, worst frame 83 -> 60 ms (2026-12-11).
+- `max_culling_distance` is a max DRAW distance for every mesh, not only small ones: at 200 m
+  pavements and props further away popped in and out while driving (owner, 2026-12-11). Keep 0.
+  Town10HD with it 0: 99.93% of frames at 29+ (36 cars, 6 bikes, 70 walking, 20 standing).
+- Town10HD_Opt already has parked cars (47 car + 30 truck static meshes, `get_environment_objects`);
+  Town12 reports none (its buildings neither: world partition) and has no Parking lanes.
+- `vehicle.is_at_traffic_light()` is true only for the FIRST car at a red light; the queue behind
+  it reads as standing still for no reason. `world.get_traffic_lights_from_waypoint(wp, 60)`
+  finds the light ahead (TrafficKeeper treats a non-green one as queueing). Town10HD, 3 min,
+  36 cars: 33 cars still >= 40 s, 12 of them only queueing (2026-12-11).
+- Teleporting a TM car: autopilot off, set_transform at road height (waypoint z + 0.2), autopilot
+  on. Town10HD: 13 of 13 moved cars drove off; Town12: 39 of 52 (2026-12-11).
+- Spawn points float 0.5 m (Town12) / 0.6-0.9 m (Town10HD) above the lane; a car placed there drops.
+- Town12 right after `load_world`: the navmesh near the start is not streamed yet (1 of 45
+  pavement spots in 2000 draws); minutes later ~40% of draws land within 450 m of the
+  spectator. Tick the world during the search (`near_navigation_points(tick=...)`).
 - Moving a pedestrian off the navmesh (e.g. onto a sidewalk waypoint) leaves the AI unable to
   steer; such people fall over or lie flat. Only move them onto navmesh points, 1 m above.
 - A walker `controller.start()` after `stop()` can be dropped; verify by displacement (velocity

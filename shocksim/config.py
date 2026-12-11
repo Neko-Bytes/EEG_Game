@@ -8,7 +8,7 @@ a bad value stops the program at start with the file and key in the message.
 from __future__ import annotations
 
 import dataclasses
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -33,7 +33,8 @@ class CarlaConfig:
     # actors stay active (CARLA defaults 3000 m / 2000 m); 0 = leave CARLA's value
     tile_stream_distance_m: float
     actor_active_distance_m: float
-    # small objects further than this are not drawn (CARLA default 0 = never culled)
+    # meshes further than this are not drawn (0 = never; anything else makes far pavements
+    # and props pop in and out while driving, owner 2026-12-11)
     max_culling_distance_m: float
     map_load_timeout_s: float  # loading a big map takes much longer than normal calls
     cleanup_timeout_s: float  # used while tidying up after a drive
@@ -162,6 +163,7 @@ class TrafficConfig:
     vehicles: int
     cyclists: int
     walkers: int
+    standing_people: int  # people standing in small groups (no AI: cheap)
     seed: int
     vehicle_types: list[str]  # CARLA base_type values: car, van, truck, bus, motorcycle
     exclude_vehicles: list[str]  # blueprint name parts kept out of traffic (event vehicles)
@@ -196,10 +198,25 @@ class TrafficConfig:
     sight_margin_m: float  # hits this close to the spot do not count (the spot's own kerb)
     occluder_labels: list[str]  # CARLA semantic labels that hide what is behind them
     view_margin_deg: float  # added to half the camera FOV: traffic never appears inside it
+    standing_group_max: int  # standing people come in groups of 1..this
+    standing_spacing_m: float  # distance between people in a group
+    stuck_after_s: float  # a car standing still this long (not at a red light) is moved away
+    moved_check_s: float  # a moved car must have driven off within this time (log counts it)
+    moved_drive_min_m: float  # ...by at least this far
+    still_speed_mps: float  # slower than this counts as standing still
+    stuck_min_distance_m: float  # stuck cars nearer to the driver than this stay (you see them)
+    queue_look_m: float  # a still car with a red light this far ahead is queueing, not stuck
+    move_lift_m: float  # moved cars are put this far above the road (no drop, no clipping)
 
     def validate(self) -> None:
-        for name in ("vehicles", "cyclists", "walkers"):
+        for name in ("vehicles", "cyclists", "walkers", "standing_people"):
             require(getattr(self, name) >= 0, f"{name}: must be >= 0")
+        require(self.standing_group_max >= 1, "standing_group_max: must be >= 1")
+        require(self.standing_spacing_m > 0, "standing_spacing_m: must be positive")
+        require(self.stuck_after_s > 0, "stuck_after_s: must be positive")
+        require(self.moved_check_s > 0, "moved_check_s: must be positive")
+        require(self.still_speed_mps > 0, "still_speed_mps: must be positive")
+        require(0 <= self.move_lift_m <= 1, "move_lift_m: must be 0-1")
         require(len(self.vehicle_types) >= 1, "vehicle_types: list at least one type")
         require(self.min_spawn_distance_m >= 0, "min_spawn_distance_m: must be >= 0")
         require(
@@ -217,19 +234,24 @@ class TrafficConfig:
         )
         require(self.walker_spawn_height_m >= 0, "walker_spawn_height_m: must be >= 0")
         require(self.walker_settle_frames >= 1, "walker_settle_frames: must be at least 1")
+        # the ring is also used for moving stuck cars, so it is checked on every map
+        require(
+            0 < self.recycle_min_m < self.recycle_max_m,
+            "recycle: need 0 < recycle_min_m < recycle_max_m",
+        )
+        require(self.recycle_every_s > 0, "recycle_every_s: must be positive")
+        require(self.recycle_max_per_round >= 1, "recycle_max_per_round: must be >= 1")
+        require(self.walker_pool_capacity >= 1, "walker_pool_capacity: must be >= 1")
+        require(self.nav_sample_every_s > 0, "nav_sample_every_s: must be positive")
         if self.recycle_far_m > 0:
             require(
-                0 < self.recycle_min_m < self.recycle_max_m <= self.recycle_far_m,
-                "recycle: need 0 < recycle_min_m < recycle_max_m <= recycle_far_m",
+                self.recycle_max_m <= self.recycle_far_m,
+                "recycle: need recycle_max_m <= recycle_far_m",
             )
-            require(self.recycle_every_s > 0, "recycle_every_s: must be positive")
-            require(self.recycle_max_per_round >= 1, "recycle_max_per_round: must be >= 1")
             require(
                 self.recycle_min_m < self.walker_recycle_max_m <= self.walker_recycle_far_m,
                 "need recycle_min_m < walker_recycle_max_m <= walker_recycle_far_m",
             )
-            require(self.walker_pool_capacity >= 1, "walker_pool_capacity: must be >= 1")
-            require(self.nav_sample_every_s > 0, "nav_sample_every_s: must be positive")
         require(0 <= self.view_margin_deg < 90, "view_margin_deg: must be 0-90")
         require(self.walker_search_draws >= 1, "walker_search_draws: must be at least 1")
 
@@ -283,24 +305,39 @@ class RecordingConfig:
 class GameConfig:
     """What the game menu offers. The player's choices are saved in config/player.yaml."""
 
+    default_map: str  # a key of `maps` (used until the player picks one)
     weather_choices: list[str]  # CARLA weather presets offered in Settings
+    slow_weathers: list[str]  # presets that cost frame rate (the menu warns)
     vehicles_max: int
     cyclists_max: int
     walkers_max: int
+    standing_max: int
     vehicles_step: int
     walkers_step: int
-    smooth_vehicles: int  # measured to keep 30 fps on Town12 (menu warns above)
+    # per map (maps.<name>.settings.game): measured to keep 30 fps (the menu warns above)
+    smooth_vehicles: int
     smooth_cyclists: int
     smooth_walkers: int
+    smooth_standing: int
 
     def validate(self) -> None:
         require(len(self.weather_choices) >= 1, "weather_choices: list at least one preset")
         require(self.vehicles_step >= 1 and self.walkers_step >= 1, "steps must be >= 1")
-        for name in ("vehicles", "cyclists", "walkers"):
+        for name in ("vehicles", "cyclists", "walkers", "standing"):
             require(
                 0 <= getattr(self, f"smooth_{name}") <= getattr(self, f"{name}_max"),
                 f"smooth_{name}: must be 0..{name}_max",
             )
+
+
+@dataclass(frozen=True)
+class MapProfile:
+    """One map the game offers. `settings` replaces keys of session.yaml's sections
+    (e.g. {"carla": {"map": "Town12"}, "traffic": {"vehicles": 28}}) for this map."""
+
+    label: str  # shown in the menu
+    about: str  # one line for the menu's tooltip
+    settings: dict[str, dict[str, Any]]
 
 
 @dataclass(frozen=True)
@@ -322,6 +359,31 @@ class AppConfig:
 
     session: SessionConfig
     events: dict[str, dict[str, Any]]  # raw per-event params, checked by events/registry.py
+    map_key: str = ""  # which entry of `maps` built `session`
+    maps: dict[str, MapProfile] = field(default_factory=dict)
+    session_raw: dict[str, Any] = field(default_factory=dict)  # session.yaml without `maps`
+
+    def with_map(self, key: str) -> AppConfig:
+        """The same settings for another map (its profile replaces the map's keys)."""
+        if key == self.map_key:
+            return self
+        if key not in self.maps:
+            raise ConfigError(f"map: must be one of {sorted(self.maps)}, got {key!r}")
+        session = build_session(self.session_raw, self.maps[key], key)
+        return dataclasses.replace(self, session=session, map_key=key)
+
+
+def build_session(raw: dict[str, Any], profile: MapProfile, key: str) -> SessionConfig:
+    """session.yaml's sections with one map profile's keys put in place."""
+    merged = {name: dict(section) for name, section in raw.items() if isinstance(section, dict)}
+    for name, values in profile.settings.items():
+        if name not in merged:
+            raise ConfigError(f"maps.{key}.settings: unknown section {name!r}")
+        merged[name].update(values)
+    try:
+        return from_dict(SessionConfig, merged)
+    except ConfigError as exc:
+        raise ConfigError(f"maps.{key}: {exc}") from None
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:
@@ -339,15 +401,24 @@ def load_config(config_dir: Path | None = None) -> AppConfig:
     events_path = config_dir / "events.yaml"
 
     try:
-        session = from_dict(SessionConfig, _read_yaml(session_path))
+        raw = _read_yaml(session_path)
+        maps_raw = raw.pop("maps", None)
+        if not isinstance(maps_raw, dict) or not maps_raw:
+            raise ConfigError("maps: list at least one map profile")
+        maps = {k: from_dict(MapProfile, v, f"maps.{k}") for k, v in maps_raw.items()}
+        sessions = {k: build_session(raw, m, k) for k, m in maps.items()}  # checks every map
+        key = next(iter(sessions.values())).game.default_map
+        if key not in maps:
+            raise ConfigError(f"game.default_map: must be one of {sorted(maps)}, got {key!r}")
     except ConfigError as exc:
         raise ConfigError(f"{session_path.name}: {exc}") from None
+    session = sessions[key]
 
     events_raw = _read_yaml(events_path)
     for name, params in events_raw.items():
         if not isinstance(params, dict):
             raise ConfigError(f"{events_path.name}: {name}: expected a mapping of parameters")
-    return AppConfig(session=session, events=events_raw)
+    return AppConfig(session=session, events=events_raw, map_key=key, maps=maps, session_raw=raw)
 
 
 PLAYER_FILE = "player.yaml"
@@ -358,32 +429,43 @@ class PlayerSettings:
     """The player's game-menu choices, saved between runs in config/player.yaml (not in
     git). They override the matching values of session.yaml."""
 
+    map: str
     start_place: str
     weather: str
     vehicles: int
     cyclists: int
     walkers: int
+    standing_people: int
 
     @classmethod
-    def defaults(cls, cfg: AppConfig) -> PlayerSettings:
+    def defaults(cls, cfg: AppConfig, map_key: str | None = None) -> PlayerSettings:
+        """session.yaml's values for a map (the current one if not given)."""
+        cfg = cfg.with_map(map_key or cfg.map_key)
         s = cfg.session
         return cls(
+            map=cfg.map_key,
             start_place=s.ego.start_place,
             weather=s.carla.weather,
             vehicles=s.traffic.vehicles,
             cyclists=s.traffic.cyclists,
             walkers=s.traffic.walkers,
+            standing_people=s.traffic.standing_people,
         )
 
     def apply(self, cfg: AppConfig) -> AppConfig:
-        """cfg with these choices in place (validated like session.yaml)."""
+        """cfg for the chosen map with these choices in place (validated like session.yaml)."""
+        cfg = cfg.with_map(self.map)
         s = cfg.session
         session = dataclasses.replace(
             s,
             ego=dataclasses.replace(s.ego, start_place=self.start_place),
             carla=dataclasses.replace(s.carla, weather=self.weather),
             traffic=dataclasses.replace(
-                s.traffic, vehicles=self.vehicles, cyclists=self.cyclists, walkers=self.walkers
+                s.traffic,
+                vehicles=self.vehicles,
+                cyclists=self.cyclists,
+                walkers=self.walkers,
+                standing_people=self.standing_people,
             ),
         )
         session.ego.validate()
@@ -395,10 +477,13 @@ def load_player(cfg: AppConfig, config_dir: Path | None = None) -> PlayerSetting
     """Saved choices, falling back to session.yaml for anything missing.
     Raises ConfigError if the file is broken or holds an impossible choice."""
     path = Path(config_dir or DEFAULT_CONFIG_DIR) / PLAYER_FILE
-    merged = dataclasses.asdict(PlayerSettings.defaults(cfg))
-    if path.exists():
-        saved = _read_yaml(path)
-        merged.update({k: v for k, v in saved.items() if k in merged})
+    saved = _read_yaml(path) if path.exists() else {}
+    map_key = saved.get("map", cfg.map_key)
+    if map_key not in cfg.maps:
+        map_key = cfg.map_key  # a map no longer offered: start from the default one
+        saved = {}
+    merged = dataclasses.asdict(PlayerSettings.defaults(cfg, map_key))
+    merged.update({k: v for k, v in saved.items() if k in merged})
     try:
         player = from_dict(PlayerSettings, merged)
         player.apply(cfg)

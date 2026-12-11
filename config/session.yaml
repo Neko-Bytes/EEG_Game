@@ -9,10 +9,10 @@ carla:
   streaming_settle_frames: 60  # world steps after placing the car, so its area streams in
   tile_stream_distance_m: 1000   # big maps: map loaded this far around the car (CARLA default 3000)
   actor_active_distance_m: 0     # big maps: other actors active this far (0 = CARLA's 2000)
-  max_culling_distance_m: 200    # small objects further away are not drawn (CARLA default 0 = never)
+  max_culling_distance_m: 0      # 0 = draw everything. 200 made pavements and props beyond
+                                 # 200 m pop in and out while driving (owner, 2026-12-11)
   map_load_timeout_s: 240.0 # loading Town12 takes ~70 s
   cleanup_timeout_s: 5.0   # shorter wait when tidying up, so a crashed server does not hang the exit
-  map: Town12              # big map (10 x 10 km); Town10HD_Opt is the small city (decided 2026-12-11)
   fixed_delta_s: 0.0333333 # one simulation step = one frame at 30 Hz (60 is too much for the
                           # RTX 5060 Ti at 1080p; measured 2026-12-07)
   traffic_manager_port: 8000
@@ -56,10 +56,6 @@ controls:
 
 ego:
   blueprint: vehicle.lincoln.mkz        # tools/check_setup.py lists alternatives if missing
-  start_place: city                      # city | highway (the game menu changes it)
-  start_places_xy_m:                     # Town12 (2026-12-11): downtown has 25 junctions within
-    city: [671.0, 3977.0]                # 300 m; the highway spot has 4 lanes and a 120 km/h sign
-    highway: [-525.0, 3108.0]
   color: "20,20,20"                      # R,G,B
   # Driver-eye camera, relative to the car's centre (x forward, y right, z up)
   camera_x_m: 0.0
@@ -92,14 +88,10 @@ ego:
     - [1.0, 1.0]
 
 traffic:
-  vehicles: 10                 # Town12: more traffic costs CPU time and drops below 30 fps (2026-12-11)
-  cyclists: 2
-  walkers: 20
+  # how many cars, bikes and people: per map, see `maps` at the end
   seed: 1                      # same seed = same cars, bikes and people in the same places
   vehicle_types: [car, van, truck, bus, motorcycle]
   exclude_vehicles: [ambulance, firetruck, dodgecop]   # kept for events (ambulance in M5)
-  min_spawn_distance_m: 30.0   # no traffic appears right next to the driver's car
-  max_spawn_distance_m: 400.0  # traffic starts around the driver (big map)
   speed_difference_pct: 10.0   # cars drive 10% below the speed limit (negative = faster)
   follow_distance_m: 2.5       # gap cars keep to the car in front when stopped
   cyclist_speed_difference_pct: 60.0   # bikes at 40% of the speed limit (~20 km/h in town)
@@ -114,11 +106,9 @@ traffic:
   walker_restarts: 1           # start() can be dropped silently (CARLA skill), so retry once
   walker_settle_frames: 5
   walker_search_draws: 2000   # start-up search for pavement spots (~10 ms per draw)
-  # Traffic bubble for big maps: cars, bikes and people left far behind are moved to free
-  # spots around the driver, so the city stays alive wherever you drive. 0 = off.
-  recycle_far_m: 400.0         # well beyond recycle_max_m, or cars driving away bounce back
-  recycle_min_m: 120.0         # out of sight: never closer than this
-  recycle_max_m: 250.0
+  # Traffic bubble for big maps (recycle_far_m per map): cars, bikes and people left far
+  # behind are moved to free spots around the driver (recycle_min_m..recycle_max_m, per map),
+  # so the city stays alive wherever you drive. Stuck cars are moved the same way on every map.
   recycle_clearance_m: 15.0
   recycle_every_s: 2.0
   recycle_max_per_round: 3
@@ -137,20 +127,28 @@ traffic:
   sight_target_height_m: 2.0
   sight_margin_m: 3.0
   occluder_labels: [Buildings, Walls, Vegetation, Terrain, Bridge, Static]   # not GuardRail: cars show above it
-  view_margin_deg: 25.0        # nothing appears within half the camera FOV + this of the heading
+  view_margin_deg: 65.0        # hidden = more than half the FOV + this off the heading (i.e. behind,
+                               # 110 deg) or behind a building; 25 let cars appear when turning
+  standing_group_max: 3        # standing people: groups of 1-3 chatting / waiting
+  standing_spacing_m: 1.1
+  stuck_after_s: 20.0          # still this long, no red light ahead: moved where nobody sees it
+  moved_check_s: 8.0           # a moved car should drive off within this (logged)
+  moved_drive_min_m: 5.0
+  still_speed_mps: 0.5
+  stuck_min_distance_m: 50.0   # never move a stuck car this close to the driver (mirrors)
+  queue_look_m: 60.0           # a still car with a red light this far ahead is just queueing
+  move_lift_m: 0.2             # spawn points float 0.5-0.9 m above the road: cars dropped in
 
 game:
+  default_map: Town10HD        # until the player picks one; smooth and natural (2026-12-11)
   weather_choices: [ClearNoon, ClearSunset, CloudyNoon, WetNoon, SoftRainNoon, ClearNight]
-  vehicles_max: 40
+  slow_weathers: [ClearNight, WetNoon, SoftRainNoon]   # night lights / wet roads cost 2-5 fps
+  vehicles_max: 60
   cyclists_max: 10
-  walkers_max: 60
+  walkers_max: 100
+  standing_max: 40
   vehicles_step: 2
   walkers_step: 5
-  # measured on Town12 at High + DLSS (2026-12-11): 30 fps with 10 / 2 / 20; more traffic
-  # costs CPU time (37 vehicles: 21 fps). The menu marks values above these.
-  smooth_vehicles: 10
-  smooth_cyclists: 2
-  smooth_walkers: 20
 
 session:
   baseline_eyes_closed_s: 120
@@ -177,3 +175,50 @@ recording:
   lsl: true
   csv: true
   data_dir: data
+
+# The maps the game offers. `settings` replaces keys of the sections above for that map.
+# Recommended traffic (= the defaults) is the densest measured to keep 99% of frames at 29+ fps.
+maps:
+  Town12:
+    label: "Big map - Town 12 (10 x 10 km, lighter traffic)"
+    about: "Downtown, suburbs and highways, long drives without repeating. Traffic is moved along with you, so it is thinner and less natural than Town 10, and frame rate dips more."
+    settings:
+      carla: {map: Town12}
+      ego:
+        start_place: downtown
+        start_places_xy_m:           # 2026-12-11: downtown has 25 junctions within 300 m;
+          downtown: [671.0, 3977.0]  # the highway spot has 4 lanes and a 120 km/h sign
+          highway: [-525.0, 3108.0]
+      traffic:
+        vehicles: 28
+        cyclists: 5
+        walkers: 40
+        standing_people: 12
+        min_spawn_distance_m: 30.0   # first spawn (before the first picture)
+        max_spawn_distance_m: 400.0
+        recycle_far_m: 400.0         # well beyond recycle_max_m, or cars driving away bounce back
+        recycle_min_m: 120.0
+        recycle_max_m: 250.0
+      game: {smooth_vehicles: 28, smooth_cyclists: 5, smooth_walkers: 40, smooth_standing: 12}
+  Town10HD:
+    label: "Downtown - Town 10 (small, busiest)"
+    about: "A compact downtown and old town with parked cars; the whole city is full of traffic all the time."
+    settings:
+      carla: {map: Town10HD_Opt}
+      ego:
+        start_place: downtown
+        start_places_xy_m:           # 2026-12-11: both on 165-170 m straights
+          downtown: [-24.3, -57.8]
+          old town: [-28.6, 140.5]
+      traffic:
+        vehicles: 36
+        cyclists: 6
+        walkers: 70
+        standing_people: 20
+        cyclist_lane_offset_m: 0.0   # parked cars line the kerb: bikes at the edge ran into them
+        min_spawn_distance_m: 30.0
+        max_spawn_distance_m: 0.0    # whole map: nothing is ever moved near the driver
+        recycle_far_m: 0.0           # no bubble (only stuck cars are moved)
+        recycle_min_m: 60.0
+        recycle_max_m: 200.0
+      game: {smooth_vehicles: 36, smooth_cyclists: 6, smooth_walkers: 70, smooth_standing: 20}

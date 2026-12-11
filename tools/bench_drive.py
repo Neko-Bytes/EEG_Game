@@ -23,11 +23,13 @@ from shocksim.config import load_config  # noqa: E402
 
 def main() -> int:
     p = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
-    p.add_argument("--map")
+    p.add_argument("--map", help="a map profile of session.yaml (Town12, Town10HD)")
     p.add_argument("--seconds", type=float, default=60.0)
     p.add_argument("--vehicles", type=int)
     p.add_argument("--cyclists", type=int)
     p.add_argument("--walkers", type=int)
+    p.add_argument("--standing", type=int, help="standing people")
+    p.add_argument("--start", help="start place of the map")
     p.add_argument("--hybrid-m", type=float, help="hybrid physics radius (0 = off)")
     p.add_argument("--spawn-radius-m", type=float, help="traffic only within this distance")
     p.add_argument("--recycle-far-m", type=float, help="traffic bubble distance (0 = off)")
@@ -38,10 +40,12 @@ def main() -> int:
     args = p.parse_args()
 
     cfg = load_config()
-    s = cfg.session
-    carla_cfg = s.carla
     if args.map:
-        carla_cfg = replace(carla_cfg, map=args.map)
+        cfg = cfg.with_map(args.map)
+    s = cfg.session
+    if args.start:
+        s = replace(s, ego=replace(s.ego, start_place=args.start))
+    carla_cfg = s.carla
     for arg, field in (
         ("tile_m", "tile_stream_distance_m"),
         ("active_m", "actor_active_distance_m"),
@@ -55,6 +59,7 @@ def main() -> int:
         vehicles=t.vehicles if args.vehicles is None else args.vehicles,
         cyclists=t.cyclists if args.cyclists is None else args.cyclists,
         walkers=t.walkers if args.walkers is None else args.walkers,
+        standing_people=t.standing_people if args.standing is None else args.standing,
         hybrid_physics_radius_m=t.hybrid_physics_radius_m
         if args.hybrid_m is None
         else args.hybrid_m,

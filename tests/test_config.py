@@ -44,8 +44,8 @@ def test_missing_key_is_rejected(tmp_path):
 
 def test_wrong_type_is_rejected(tmp_path):
     d = _copy_config(tmp_path)
-    _edit(d, lambda data: data["traffic"].update(vehicles="many"))
-    with pytest.raises(ConfigError, match="traffic.vehicles"):
+    _edit(d, lambda data: data["traffic"].update(seed="many"))
+    with pytest.raises(ConfigError, match="traffic.seed"):
         load_config(d)
 
 
