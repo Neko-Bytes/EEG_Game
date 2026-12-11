@@ -8,8 +8,8 @@ walker AI (one `controller.ai.walker` per pedestrian). Everything is seeded with
 ActorRegistry so `carla_session` removes it at the end.
 
 max_spawn_distance_m keeps traffic near the driver; 0 (whole map) suits Town10HD.
-The large maps were measured too slow for 30 fps on the work PC (2026-12-07, see
-docs/PROJECT_CONTEXT.md), so there is no large-map traffic recycling yet.
+On big maps (Town12) a light traffic set is kept around the driver by TrafficBubble,
+which moves far-away actors to free spots near the driver (recycle_far_m > 0).
 
 The choice functions at the top are pure Python and unit-tested without CARLA.
 """
@@ -77,6 +77,48 @@ def pick_spawn_points(
     ]
     rng.shuffle(usable)
     return usable[:count]
+
+
+def plan_recycle(
+    actors_xy: Sequence[tuple[float, float]],
+    ego_xy: tuple[float, float],
+    candidates_xy: Sequence[tuple[float, float]],
+    far_m: float,
+    min_m: float,
+    max_m: float,
+    clearance_m: float,
+    max_moves: int,
+    rng: random.Random,
+) -> list[tuple[int, int]]:
+    """Traffic bubble on a big map: which far-away actors move to which free spot.
+
+    Actors further than far_m from the ego (farthest first, at most max_moves) are paired
+    with candidate spots between min_m and max_m from the ego that are at least
+    clearance_m from every actor and from each other. Returns (actor index, spot index).
+    """
+    ex, ey = ego_xy
+
+    def dist(p: tuple[float, float], q: tuple[float, float]) -> float:
+        return math.hypot(p[0] - q[0], p[1] - q[1])
+
+    far = sorted(
+        (i for i, p in enumerate(actors_xy) if dist(p, (ex, ey)) > far_m),
+        key=lambda i: -dist(actors_xy[i], (ex, ey)),
+    )[:max_moves]
+    if not far:
+        return []
+    spots = [i for i, p in enumerate(candidates_xy) if min_m <= dist(p, (ex, ey)) <= max_m]
+    rng.shuffle(spots)
+    taken: list[tuple[float, float]] = list(actors_xy)
+    moves: list[tuple[int, int]] = []
+    for spot in spots:
+        if len(moves) == len(far):
+            break
+        p = candidates_xy[spot]
+        if all(dist(p, q) >= clearance_m for q in taken):
+            moves.append((far[len(moves)], spot))
+            taken.append(p)
+    return moves
 
 
 def describe(bp: Any) -> BlueprintInfo:
@@ -220,6 +262,99 @@ class CityTraffic:
             )
         self.walkers = [w for _, w in pairs]
         self.controllers = [c for c, _ in pairs]
+
+
+class TrafficBubble:
+    """Big maps: keeps the city alive around the driver by moving cars, bikes and people
+    that were left far behind to free spots near the driver (see plan_recycle).
+
+    CARLA 1.0 has no built-in way to do this (no dormant-actor respawn). Call step() only
+    between the world wait and world step of a frame (see sim/CLAUDE.md).
+    """
+
+    def __init__(self, sim: CarlaHandles, traffic: CityTraffic, cfg: TrafficConfig) -> None:
+        import carla
+
+        self._sim = sim
+        self._traffic = traffic
+        self._cfg = cfg
+        self._rng = random.Random(cfg.seed)
+        town = sim.world.get_map()
+        self._road_spots = town.get_spawn_points()
+        self._road_xy = [(p.location.x, p.location.y) for p in self._road_spots]
+        self._walk_spots = []
+        for p in self._road_spots:  # the pavement next to each road spawn point
+            wp = town.get_waypoint(
+                p.location, project_to_road=True, lane_type=carla.LaneType.Sidewalk
+            )
+            if wp is not None:
+                self._walk_spots.append(wp.transform.location)
+        self._walk_xy = [(loc.x, loc.y) for loc in self._walk_spots]
+        self._controller_of = dict(zip(traffic.walkers, traffic.controllers, strict=True))
+        self.moved = 0
+        log.info(
+            "traffic bubble: %d road and %d pavement spots", len(self._road_xy), len(self._walk_xy)
+        )
+
+    def step(self, ego_xy: tuple[float, float]) -> None:
+        cfg = self._cfg
+        world = self._sim.world
+        cars = list(world.get_actors(self._traffic.vehicles + self._traffic.cyclists))
+        people = list(world.get_actors(self._traffic.walkers))
+        everyone = [(a.get_location().x, a.get_location().y) for a in cars + people]
+        budget = cfg.recycle_max_per_round
+        car_moves = plan_recycle(
+            everyone[: len(cars)],
+            ego_xy,
+            self._road_xy,
+            cfg.recycle_far_m,
+            cfg.recycle_min_m,
+            cfg.recycle_max_m,
+            cfg.recycle_clearance_m,
+            budget,
+            self._rng,
+        )
+        for actor_i, spot_i in car_moves:
+            self._move_car(cars[actor_i], self._road_spots[spot_i])
+        budget -= len(car_moves)
+        if budget <= 0 or not people:
+            return
+        people_moves = plan_recycle(
+            everyone[len(cars) :],
+            ego_xy,
+            self._walk_xy,
+            cfg.recycle_far_m,
+            cfg.recycle_min_m,
+            cfg.recycle_max_m,
+            cfg.recycle_clearance_m,
+            budget,
+            self._rng,
+        )
+        for actor_i, spot_i in people_moves:
+            self._move_person(people[actor_i], self._walk_spots[spot_i])
+
+    def _move_car(self, car: Any, spot: Any) -> None:
+        import carla
+
+        car.set_target_velocity(carla.Vector3D())
+        car.set_transform(spot)
+        self.moved += 1
+
+    def _move_person(self, walker: Any, spot: Any) -> None:
+        import carla
+
+        controller = self._sim.world.get_actor(self._controller_of.get(walker.id, 0))
+        if controller is None:
+            return
+        controller.stop()
+        walker.set_location(
+            carla.Location(spot.x, spot.y, spot.z + self._cfg.walker_spawn_height_m)
+        )
+        controller.start()
+        dest = self._sim.world.get_random_location_from_navigation()
+        if dest is not None:
+            controller.go_to_location(dest)
+        self.moved += 1
 
 
 def near_navigation_points(world: Any, centre: Any, cfg: TrafficConfig, count: int) -> list[Any]:

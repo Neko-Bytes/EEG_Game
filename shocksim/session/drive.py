@@ -16,6 +16,7 @@ from ..devices.controls import InputDevice
 from ..devices.display import Display
 from ..sim.ego import EgoVehicle
 from ..sim.stepper import PipelinedStepper
+from ..sim.traffic import TrafficBubble
 from .state import DriveState, PhotodiodeSink
 from .systems import BaseSystem, LoopContext
 
@@ -57,6 +58,29 @@ class VehicleControlSystem(BaseSystem):
             self.ego.apply_control(0.0, 0.0, 1.0)
         except Exception:
             pass
+
+
+class TrafficBubbleSystem(BaseSystem):
+    """Big maps: every recycle_every_s, moves traffic left far behind to spots near the
+    driver (sim/traffic.py:TrafficBubble). Runs between world wait and world step."""
+
+    name = "traffic_bubble"
+
+    def __init__(self, bubble: TrafficBubble, ego: EgoVehicle, every_s: float) -> None:
+        self.bubble = bubble
+        self.ego = ego
+        self.every_s = every_s
+        self._next_s = every_s
+
+    def tick(self, ctx: LoopContext) -> None:
+        if ctx.clock.sim_time_s < self._next_s:
+            return
+        self._next_s = ctx.clock.sim_time_s + self.every_s
+        loc = self.ego.vehicle.get_location()
+        self.bubble.step((loc.x, loc.y))
+
+    def teardown(self, ctx: LoopContext) -> None:
+        log.info("traffic bubble moved %d car(s)/person(s) near the driver", self.bubble.moved)
 
 
 class WorldWaitSystem(BaseSystem):

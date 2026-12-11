@@ -30,6 +30,7 @@ def main() -> int:
     p.add_argument("--walkers", type=int)
     p.add_argument("--hybrid-m", type=float, help="hybrid physics radius (0 = off)")
     p.add_argument("--spawn-radius-m", type=float, help="traffic only within this distance")
+    p.add_argument("--recycle-far-m", type=float, help="traffic bubble distance (0 = off)")
     p.add_argument("--dlss-pct", type=float, help="DLSS render size in %% (0 = DLSS off)")
     args = p.parse_args()
 
@@ -47,6 +48,7 @@ def main() -> int:
         hybrid_physics_radius_m=t.hybrid_physics_radius_m
         if args.hybrid_m is None
         else args.hybrid_m,
+        recycle_far_m=t.recycle_far_m if args.recycle_far_m is None else args.recycle_far_m,
         max_spawn_distance_m=(
             t.max_spawn_distance_m if args.spawn_radius_m is None else args.spawn_radius_m
         ),

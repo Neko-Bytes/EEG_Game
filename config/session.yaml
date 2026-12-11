@@ -83,6 +83,14 @@ traffic:
   walker_spawn_height_m: 2.0   # CARLA rejects spawns at pavement height (collision)
   walker_settle_frames: 5
   walker_search_draws: 2000
+  # Traffic bubble for big maps: cars, bikes and people left far behind are moved to free
+  # spots around the driver, so the city stays alive wherever you drive. 0 = off.
+  recycle_far_m: 0.0
+  recycle_min_m: 120.0         # out of sight: never closer than this
+  recycle_max_m: 250.0
+  recycle_clearance_m: 15.0
+  recycle_every_s: 2.0
+  recycle_max_per_round: 3
 
 session:
   baseline_eyes_closed_s: 120

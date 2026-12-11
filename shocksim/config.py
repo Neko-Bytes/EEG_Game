@@ -151,6 +151,12 @@ class TrafficConfig:
     walker_spawn_height_m: float  # spawn above the pavement; at ground level spawns collide
     walker_settle_frames: int  # world steps between creating walker AIs and starting them
     walker_search_draws: int  # random pavement points tried when looking for nearby ones
+    recycle_far_m: float  # big maps: traffic further than this is moved near the driver; 0 = off
+    recycle_min_m: float  # ...to a free spot at least this far from the driver (out of sight)
+    recycle_max_m: float  # ...and at most this far
+    recycle_clearance_m: float  # a spot must be this far from every other car or person
+    recycle_every_s: float  # how often the far traffic is checked
+    recycle_max_per_round: int  # moves per check (few, so no frame hitch)
 
     def validate(self) -> None:
         for name in ("vehicles", "cyclists", "walkers"):
@@ -172,6 +178,13 @@ class TrafficConfig:
         )
         require(self.walker_spawn_height_m >= 0, "walker_spawn_height_m: must be >= 0")
         require(self.walker_settle_frames >= 1, "walker_settle_frames: must be at least 1")
+        if self.recycle_far_m > 0:
+            require(
+                0 < self.recycle_min_m < self.recycle_max_m <= self.recycle_far_m,
+                "recycle: need 0 < recycle_min_m < recycle_max_m <= recycle_far_m",
+            )
+            require(self.recycle_every_s > 0, "recycle_every_s: must be positive")
+            require(self.recycle_max_per_round >= 1, "recycle_max_per_round: must be >= 1")
         require(self.walker_search_draws >= 1, "walker_search_draws: must be at least 1")
 
 

@@ -150,3 +150,43 @@ def test_frame_summary():
     assert 29 < s.mean_fps < 30
     assert "99.00% of frames at 29+ fps" in s.line()
     assert summarize([], 29.0).frames == 0
+
+
+def test_recycle_moves_far_actors_to_free_spots_in_the_ring() -> None:
+    import random
+
+    from shocksim.sim.traffic import plan_recycle
+
+    actors = [(10.0, 0.0), (500.0, 0.0), (900.0, 0.0)]  # near, far, farthest
+    spots = [(50.0, 0.0), (150.0, 0.0), (200.0, 0.0), (1000.0, 0.0)]  # too close, ok, ok, too far
+    moves = plan_recycle(actors, (0.0, 0.0), spots, 250, 120, 250, 20, 5, random.Random(1))
+    assert sorted(a for a, _ in moves) == [1, 2]
+    assert sorted(s for _, s in moves) == [1, 2]
+
+
+def test_recycle_respects_clearance_and_limit() -> None:
+    import random
+
+    from shocksim.sim.traffic import plan_recycle
+
+    actors = [(150.0, 5.0), (600.0, 0.0), (700.0, 0.0), (800.0, 0.0)]
+    spots = [(150.0, 0.0), (0.0, 150.0), (0.0, 155.0), (-150.0, 0.0)]
+    moves = plan_recycle(actors, (0.0, 0.0), spots, 250, 120, 250, 20, 2, random.Random(1))
+    assert len(moves) == 2  # max_moves
+    assert [a for a, _ in moves] == [3, 2]  # farthest first
+    used = {s for _, s in moves}
+    assert 0 not in used  # next to actor 0
+    assert not {1, 2} <= used  # 5 m apart: only one of them
+
+
+def test_recycle_nothing_far() -> None:
+    import random
+
+    from shocksim.sim.traffic import plan_recycle
+
+    assert (
+        plan_recycle(
+            [(10.0, 0.0)], (0.0, 0.0), [(150.0, 0.0)], 250, 120, 250, 20, 3, random.Random(1)
+        )
+        == []
+    )
