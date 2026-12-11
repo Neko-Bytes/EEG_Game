@@ -11,7 +11,7 @@ dependencies = ["pyyaml>=6.0"]
 
 [project.optional-dependencies]
 sim = ["numpy>=1.26", "pygame>=2.5", "pylsl>=1.16"]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "ruff==0.17.6"]  # same ruff as CI, so formatting never differs
 
 [tool.setuptools.packages.find]
 include = ["shocksim*"]

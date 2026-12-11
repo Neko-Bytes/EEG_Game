@@ -34,8 +34,15 @@ Good to know:
 - `/usage` shows how much you have used. `/context` shows what fills the conversation.
 - Pick the model once at the start (`/model`) and leave it. Changing mid-conversation costs more.
 - Press Esc to stop Claude if it heads the wrong way; `/rewind` undoes the last steps.
-- Helpers Claude uses by itself: `checker` (runs tests, reports only failures), `log-analyst`
-  (reads run logs), `reviewer` (checks a change before the PR). They live in `.claude/agents/`.
+- Helpers Claude uses by itself: `python tools/status.py` (session snapshot), `python
+  tools/check.py` (format + lint + tests in one line), and two subagents in `.claude/agents/`:
+  `reviewer` (checks a change once before the PR) and `log-analyst` (long run logs only).
+- Hooks (in `.claude/settings.json`): at start, `python` is pointed at the repo's `.venv`; after
+  every file edit, the Python file is formatted and lint problems go straight back to Claude.
+  The git pre-commit hook in `.githooks/` blocks commits that fail the checks.
+- Fewer tokens per message: in Claude Code type `/mcp` and disable connectors this project does
+  not use (Figma, Claude Docs). Their instructions are otherwise sent with every message.
+  Keep the `carla` plugin.
 
 The repo's `.claude/settings.json` allows routine commands without asking, asks before
 pushing (choose "always allow" for `git push` on the PC if you want fewer prompts), and blocks
