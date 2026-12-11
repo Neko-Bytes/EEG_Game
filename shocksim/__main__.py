@@ -1,6 +1,7 @@
 """Command line entry point.
 
     python -m shocksim plan --participant P01      # make and save the event plan
+    python -m shocksim play [--windowed]          # the game (menu, settings, no time limit)
     python -m shocksim drive [--keyboard] [--windowed] [--minutes 10] [--no-traffic]
     python -m shocksim run  --participant P01      # full session (from milestone M5)
 
@@ -67,6 +68,21 @@ def _drive(args: argparse.Namespace) -> int:
     return 0
 
 
+def _play(args: argparse.Namespace) -> int:
+    cfg = load_config(args.config_dir)
+    if args.windowed:
+        from dataclasses import replace
+
+        cfg = replace(
+            cfg,
+            session=replace(cfg.session, display=replace(cfg.session.display, fullscreen=False)),
+        )
+    from .session.runner import run_game  # needs carla + pygame, so imported here
+
+    run_game(cfg, args.config_dir)
+    return 0
+
+
 def _run(args: argparse.Namespace) -> int:
     load_config(args.config_dir)  # fail fast on bad settings
     print("Full sessions arrive in milestone M5. For now try: python -m shocksim drive")
@@ -110,6 +126,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_drive.set_defaults(func=_drive)
 
+    p_play = sub.add_parser(
+        "play", parents=[common], help="the game: menu, settings, drive without a time limit"
+    )
+    p_play.add_argument("--windowed", action="store_true", help="window instead of full screen")
+    p_play.set_defaults(func=_play)
+
     p_run = sub.add_parser("run", parents=[common], help="run a session")
     p_run.add_argument("--participant", required=True)
     p_run.set_defaults(func=_run)
@@ -117,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     handlers: list[logging.Handler] = [logging.StreamHandler()]
     log_file: Path | None = None
-    if args.command in ("drive", "run"):  # only simulator runs get a log file
+    if args.command in ("drive", "play", "run"):  # only simulator runs get a log file
         log_file = _log_path(args.command)
         handlers.append(logging.FileHandler(log_file, encoding="utf-8"))
     logging.basicConfig(

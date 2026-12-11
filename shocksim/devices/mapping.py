@@ -84,3 +84,25 @@ def wheel_input(get_axis: Callable[[int], float], c: ControlsConfig) -> ControlI
         throttle=pedal_curve(apply_deadzone(throttle, c.pedal_deadzone), c.throttle_gamma),
         brake=pedal_curve(apply_deadzone(brake, c.pedal_deadzone), c.brake_gamma),
     )
+
+
+class UntouchedPedals:
+    """SDL reports every axis as exactly 0.0 until the device first sends a value, and 0.0
+    is a half-pressed pedal on the G923 (found 2026-12-11: the car drove off with nobody
+    touching it). Each pedal reads as released until its axis has reported anything else."""
+
+    def __init__(self, get_axis: Callable[[int], float], c: ControlsConfig) -> None:
+        self._get_axis = get_axis
+        self._released = {
+            c.throttle_axis: c.throttle_released_value,
+            c.brake_axis: c.brake_released_value,
+        }
+        self._woken: set[int] = set()
+
+    def __call__(self, axis: int) -> float:
+        value = self._get_axis(axis)
+        if axis in self._released and axis not in self._woken:
+            if value == 0.0:
+                return self._released[axis]
+            self._woken.add(axis)
+        return value

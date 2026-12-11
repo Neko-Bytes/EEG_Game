@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import logging
+from contextlib import ExitStack
 from dataclasses import replace
+from pathlib import Path
 
-from ..config import AppConfig
+from ..config import AppConfig, load_player, save_player
 from ..core import markers
 from ..core.clock import SimClock
 from ..core.context import LoopContext
 from ..core.frame_profile import FrameProfile
 from ..core.frame_stats import summarize
+from ..core.game_settings import SettingsModel
 from ..core.sinks import ConsoleSink, MultiSink
 from ..devices.controls import make_input_device
 from ..devices.display import Display
-from ..sim.connection import carla_session
+from ..devices.menu import QUIT, TO_MENU, GameMenu
+from ..sim.connection import CarlaHandles, carla_session
 from ..sim.ego import EgoVehicle
 from ..sim.stepper import PIPELINE_DELAY_FRAMES, PipelinedStepper
 from ..sim.traffic import CityTraffic, TrafficBubble, road_spawn_points
@@ -39,11 +43,14 @@ def run_free_drive(
     duration_s: float | None = None,
     traffic: bool = True,
     autopilot: bool = False,
+    menu: GameMenu | None = None,
 ) -> str:
-    """Drive the map with traffic (M2) and no events. Esc to stop.
+    """Drive the map with traffic (M2) and no events. Returns why it ended.
 
     autopilot: the car drives itself (for unattended performance tests); the wheel and
     pedals are not read.
+    menu: the game window's menu. With it, loading shows a loading screen and Esc pauses
+    (Resume / Quit to menu / Quit game); without it, Esc ends the drive.
     """
     s = cfg.session
     state = DriveState()
@@ -55,23 +62,35 @@ def run_free_drive(
     ctx = LoopContext(clock=SimClock(), markers=sinks, dt_s=s.carla.fixed_delta_s)
     stats = FrameStatsSystem(target_fps=s.carla.target_fps)
 
-    with carla_session(s.carla) as sim:
-        ego = EgoVehicle.spawn(sim.world, sim.actors, s.ego, s.display)
-        ego.bring_spectator()
-        for _ in range(s.carla.streaming_settle_frames):  # let the area around the car load
-            sim.tick()
-        bubble: list[BaseSystem] = []
-        if traffic:
-            road_spots = road_spawn_points(sim.world.get_map())
-            hidden_deg = s.display.fov_deg / 2 + s.traffic.view_margin_deg
-            city = CityTraffic.spawn(sim, s.traffic, ego.vehicle, road_spots)
-            if s.traffic.recycle_far_m > 0:
-                keeper = TrafficBubble(sim, city, s.traffic, road_spots, hidden_deg)
-                bubble = [
-                    TrafficBubbleSystem(
-                        keeper, ego, s.traffic.recycle_every_s, s.traffic.nav_sample_every_s
-                    )
-                ]
+    with ExitStack() as cleanup:  # leaves CARLA clean however the drive ends
+
+        def prepare() -> tuple[CarlaHandles, EgoVehicle, list[BaseSystem]]:
+            sim = cleanup.enter_context(carla_session(s.carla))
+            ego = EgoVehicle.spawn(sim.world, sim.actors, s.ego, s.display)
+            ego.bring_spectator()
+            for _ in range(s.carla.streaming_settle_frames):  # let the area around the car load
+                sim.tick()
+            bubble: list[BaseSystem] = []
+            if traffic:
+                road_spots = road_spawn_points(sim.world.get_map())
+                hidden_deg = s.display.fov_deg / 2 + s.traffic.view_margin_deg
+                city = CityTraffic.spawn(sim, s.traffic, ego.vehicle, road_spots)
+                if s.traffic.recycle_far_m > 0:
+                    keeper = TrafficBubble(sim, city, s.traffic, road_spots, hidden_deg)
+                    bubble = [
+                        TrafficBubbleSystem(
+                            keeper, ego, s.traffic.recycle_every_s, s.traffic.nav_sample_every_s
+                        )
+                    ]
+            return sim, ego, bubble
+
+        if menu is None:
+            sim, ego, bubble = prepare()
+        else:
+            wait = "Starting the city with your settings (about a minute the first time)"
+            sim, ego, bubble = menu.while_loading(prepare, wait)
+            if menu.quit_requested:
+                return QUIT
         stepper = PipelinedStepper(sim.tick)
         if autopilot:
             ego.set_autopilot(sim.traffic_manager)
@@ -94,9 +113,12 @@ def run_free_drive(
         ]
         pacer = FramePacer(s.carla.fixed_delta_s)
         profile = FrameProfile(1.0 / s.carla.smooth_threshold_fps, s.carla.stall_warn_s)
+        on_pause = menu.pause if menu is not None else None
         ctx.emit(markers.FREE_DRIVE_START)
         try:
-            reason = MainLoop(systems, ctx, pacer, profile).run(duration_s=duration_s)
+            reason = MainLoop(systems, ctx, pacer, profile, on_pause=on_pause).run(
+                duration_s=duration_s
+            )
         finally:
             # In finally, so Ctrl+C and crashes still leave the timing numbers in the log.
             ctx.emit(markers.FREE_DRIVE_END, reason=ctx.stop_reason or "unknown")
@@ -104,6 +126,28 @@ def run_free_drive(
             _log_summary(ctx, pacer, stats, s.carla.smooth_threshold_fps)
             log.info("loop profile: %s", profile.line())
     return reason
+
+
+def run_game(cfg: AppConfig, config_dir: Path | None = None) -> None:
+    """The game: main menu (Play / Settings / Quit), then drives without a time limit until
+    the player quits. Settings are saved in config/player.yaml."""
+    player = load_player(cfg, config_dir)
+    model = SettingsModel(cfg.session.game, list(cfg.session.ego.start_places_xy_m))
+    menu = GameMenu(cfg.session.display)
+    menu.open()
+    try:
+        while True:
+            choice, changed = menu.main(player, model)
+            if changed != player:
+                save_player(changed, config_dir)
+                player = changed
+            if choice == QUIT:
+                return
+            log.info("play: %s", player)
+            if run_free_drive(player.apply(cfg), menu=menu) != TO_MENU:
+                return  # Quit game, window closed
+    finally:
+        menu.close()
 
 
 def _log_summary(

@@ -29,8 +29,10 @@ class Display:
         self._screen: pygame.Surface | None = None
         self._font: pygame.font.Font | None = None
         self._pd_rect = pygame.Rect(*photodiode_rect(cfg))
+        self._owns_window = True  # False when the game menu opened it (it stays open)
 
     def open(self) -> None:
+        self._owns_window = pygame.display.get_surface() is None
         pygame.init()
         flags = pygame.HWSURFACE | pygame.DOUBLEBUF
         if self.cfg.fullscreen:
@@ -67,5 +69,6 @@ class Display:
         pygame.display.flip()
 
     def close(self) -> None:
-        pygame.display.quit()
+        if self._owns_window:
+            pygame.display.quit()
         self._screen = None

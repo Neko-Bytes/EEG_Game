@@ -90,3 +90,19 @@ def test_flat_steering_curve():
         (120, 1.0),
     ]
     assert flat_steering_curve([]) == [(0.0, 1.0)]
+
+
+def test_pedals_read_released_until_they_first_move():
+    from shocksim.config import load_config
+    from shocksim.devices.mapping import UntouchedPedals
+
+    c = load_config().session.controls
+    raw = {c.steer_axis: 0.0, c.throttle_axis: 0.0, c.brake_axis: 0.0}
+    axis = UntouchedPedals(raw.__getitem__, c)
+    assert axis(c.throttle_axis) == c.throttle_released_value  # SDL's 0.0 before any event
+    assert axis(c.steer_axis) == 0.0  # steering centre is a real value
+    raw[c.throttle_axis] = 0.9
+    assert axis(c.throttle_axis) == 0.9
+    raw[c.throttle_axis] = 0.0
+    assert axis(c.throttle_axis) == 0.0  # once moved, 0.0 is half pressed
+    assert axis(c.brake_axis) == c.brake_released_value

@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Callable
 from typing import Protocol
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 from ..config import ControlsConfig  # noqa: E402
-from .mapping import ControlInput, step_towards, wheel_input  # noqa: E402
+from .mapping import ControlInput, UntouchedPedals, step_towards, wheel_input  # noqa: E402
 
 log = logging.getLogger(__name__)
 
@@ -73,6 +74,7 @@ class WheelControls:
         self.quit_requested = False
         self.pause_requested = False
         self._joystick: pygame.joystick.JoystickType | None = None
+        self._axis: Callable[[int], float] = lambda axis: 0.0
 
     def open(self) -> None:
         pygame.init()
@@ -91,12 +93,12 @@ class WheelControls:
             )
         log.info("using wheel: %s", chosen.get_name())
         self._joystick = chosen
+        self._axis = UntouchedPedals(chosen.get_axis, self.cfg)
 
     def poll(self, dt_s: float) -> ControlInput:
         _handle_window_events(self)
-        js = self._joystick
-        assert js is not None, "open() first"
-        return wheel_input(js.get_axis, self.cfg)
+        assert self._joystick is not None, "open() first"
+        return wheel_input(self._axis, self.cfg)
 
     def close(self) -> None:
         if self._joystick is not None:

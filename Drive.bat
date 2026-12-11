@@ -1,8 +1,8 @@
 @echo off
-rem Double-click to drive (or use the "EEG Drive" icon on the desktop): starts CARLA with our
-rem settings if it is not running (or restarts it if it froze), then the drive with the G923,
-rem full screen, traffic, no time limit. Esc ends the drive.
-rem Extra options can be added after the name, e.g.  Drive.bat --windowed --minutes 5
+rem Double-click to play (or use the "EEG Drive" icon on the desktop): starts CARLA with our
+rem settings if it is not running (or restarts it if it froze), then the game menu:
+rem Play / Settings / Quit. Drive with the G923 as long as you like; Esc pauses.
+rem Extra options can be added after the name, e.g.  Drive.bat --windowed
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (
     echo The Python environment .venv is missing. Ask Claude to run /setup-pc.
@@ -11,8 +11,8 @@ if not exist ".venv\Scripts\python.exe" (
 )
 echo Starting CARLA (takes up to a minute the first time)...
 ".venv\Scripts\python.exe" tools\start_carla.py || goto failed
-echo Starting the drive (loading the big map takes about a minute the first time)...
-".venv\Scripts\python.exe" -m shocksim drive %* || goto failed
+echo Starting the game...
+".venv\Scripts\python.exe" -m shocksim play %* || goto failed
 exit /b 0
 
 :failed
