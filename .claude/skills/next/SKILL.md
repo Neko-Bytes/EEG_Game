@@ -8,7 +8,7 @@ Work through one ROADMAP milestone (or one numbered part of it) per run.
 1. **Pick.** Find the first milestone in `docs/PROJECT_CONTEXT.md` that is not "done" and read
    only its section in `docs/ROADMAP.md`. If a branch for it exists (`git branch -a`), carry on
    there; otherwise `git switch main && git pull` and create `m<N><part>-<short-name>`.
-   Split a big milestone into parts (one PR each) and say which part you are doing.
+   Split a big milestone into parts (one branch each) and say which part you are doing.
 2. **Plan (the step that prevents rework).** Short plan in the conversation: files to add or
    change, tests to add, which "Done when" lines this part covers, and the measurable target
    (e.g. "29+ fps for 99% of frames", "fires within 1 m of the slot"). Read only the code you
@@ -28,11 +28,12 @@ Work through one ROADMAP milestone (or one numbered part of it) per run.
 5. **Owner test.** Ask only for the human checks in "Done when", in 3 lines or fewer: the exact
    thing to do (e.g. "double-click Drive.bat, drive 5 minutes, end with Esc") and what to look
    for. Note their answer word for word for the work log.
-6. **Review and PR.** Ask the `reviewer` subagent (once per PR). Fix MUST findings. Push and open
-   the PR (`gh pr create`): what changed, how it was tested, how to undo it.
+6. **Review.** Ask the `reviewer` subagent (once per branch). Fix MUST findings. Push the branch.
+   No pull requests (owner's choice).
 7. **Record, then merge.** On the branch: tick the "Done when" lines in ROADMAP, update the
    milestone status and decisions in PROJECT_CONTEXT, add the WORKLOG entry; commit and push.
-   When `gh pr checks <n>` passes and the owner's test is OK: `gh pr merge <n> --merge
-   --delete-branch`, `git switch main && git pull && git fetch --prune`, `git branch -d <branch>`.
-8. **Report** to the owner in 3 lines: what now works, the PR link, what is next. Suggest
+   When checks pass and the owner's test is OK: `git switch main && git pull &&
+   git merge --no-ff <branch> && git push`, then `git push origin --delete <branch>`,
+   `git branch -d <branch>`, `git fetch --prune`.
+8. **Report** to the owner in 3 lines: what now works, that it is merged, what is next. Suggest
    `/clear` before the next part.

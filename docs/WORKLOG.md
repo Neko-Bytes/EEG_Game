@@ -4,6 +4,13 @@ Newest first. Every work session adds an entry: date, branch/PR, what changed, w
 tested on the work PC and the result, problems left open. Keep entries short and factual so
 anyone (or any AI session) can see what happened and revert a change if needed.
 
+## 2026-12-11 · branch no-pr-workflow (merged to main)
+- Owner's choice: no pull requests. Claude commits on a work branch, pushes, and merges into
+  `main` itself with `--no-ff` once checks pass and the owner has tried it. Updated CLAUDE.md,
+  PROJECT_CONTEXT, ROADMAP, the next/end-session/start-session/setup-pc skills and reviewer.
+- `tools/status.py` no longer needs `gh` (no PR list). Merged `claude-setup` into main; deleted
+  the old `EEG-software` and `claude-setup` branches on GitHub. Tested: check.py all ok.
+
 ## 2026-12-11 · branch claude-setup (Claude setup review on the PC)
 - `tools/status.py`: one-call session snapshot (git, stale branches, PRs, venv, CARLA, newest
   log, missing WORKLOG entry). `tools/check.py`: format + lint + tests, one line when green;

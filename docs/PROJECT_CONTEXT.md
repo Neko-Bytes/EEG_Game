@@ -1,7 +1,7 @@
 # Project context (read this first)
 
 Background and decisions for any AI or human picking up this project. Keep it current:
-when a decision changes, update this file in the same pull request.
+when a decision changes, update this file in the same branch.
 
 ## The study
 - EEG "driver surprise" experiment. Reference: Tayama & Kameda, APMAR 2023 (Unity, VR, 30 s turns,
@@ -28,8 +28,9 @@ when a decision changes, update this file in the same pull request.
   CARLA's Unreal MCP can help with that).
 - **Language:** Python only; CARLA itself is not modified.
 - **No paid assets** unless essential.
-- **Branches** (2026-12-07): Claude merges its own PRs once checks pass and the owner has
-  tried the change, then deletes the merged branch. Only `main` + open-PR branches stay.
+- **Branches, no PRs** (2026-12-11, owner): Claude commits on a work branch, pushes, and merges
+  it into `main` itself (`--no-ff`) once checks pass and the owner has tried it; then deletes
+  the branch. No pull requests.
 - **Claude Code on the PC is the lead** (2026-12-07): the owner works only with it and does not
   report back to the cloud Claude. It decides technical questions using ROADMAP defaults.
 - **Claude Code runs on the work PC** in this repo, with CARLA's agentic plugin
