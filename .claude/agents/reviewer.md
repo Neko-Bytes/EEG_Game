@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews the current branch's changes against CLAUDE.md's architecture rules and the ROADMAP's "Done when" lines before a PR. Read-only. Use once per PR, before opening or merging it.
+description: Reviews the current branch's changes against CLAUDE.md's architecture rules and the ROADMAP's "Done when" lines before merging into main. Read-only. Use once per branch, before merging it.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 ---

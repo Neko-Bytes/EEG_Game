@@ -73,5 +73,5 @@ plugin does not work on Windows, note it in the work log and carry on without it
 
 ## 7. Finish
 Run the end-session skill: branch `setup-pc-results` (if config changed), work log entry with
-every version installed, CARLA path, check_setup results, axis numbers and frame rate; open a PR.
+every version installed, CARLA path, check_setup results, axis numbers and frame rate; commit, push, merge into main.
 Give the owner a 5-line plain-language summary.

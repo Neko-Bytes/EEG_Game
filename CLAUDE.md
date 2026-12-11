@@ -18,7 +18,7 @@ Usual loop: `/start-session` → `/next` (build, verify, owner test, merge) → 
 The owner is a beginner. Claude Code runs on the work PC (Windows 11, PowerShell, Git Bash
 available) next to CARLA, the G923 and the eego. Explain changes in plain language, run
 what you can yourself, and ask the owner only for things a person must do or judge
-(pressing pedals, how driving feels, wearing the EEG cap). Keep PRs to one milestone.
+(pressing pedals, how driving feels, wearing the EEG cap). Keep each branch to one milestone part.
 
 ## CARLA's agentic tools
 The `carla` plugin (carla-simulator/carla-agentic-tools) gives step-by-step skills for
@@ -44,15 +44,17 @@ inventing CARLA procedures, but keep this repo's architecture rules below.
 10. CARLA is always left clean: use `sim/connection.py:carla_session`.
 
 ## Change history (so every change can be checked and undone)
-- Never commit straight to `main`. One branch and one pull request per milestone or fix.
-- The owner allows Claude to merge its own PRs once checks pass and the owner has tried the
-  change on the PC (or it needs no PC test, like docs). Merge with
-  `gh pr merge <n> --merge --delete-branch`; never squash or rebase (keeps history revertable).
-- Keep GitHub tidy: after a merge, delete the merged branch on GitHub and locally
-  (`git branch -d`, `git fetch --prune`). Only `main` and branches with an open PR should exist.
+- No pull requests (owner's choice, 2026-12-11). Work on one branch per milestone part or fix,
+  commit and push it as you go, then merge it into `main` yourself once checks pass and the
+  owner has tried it on the PC (docs need no PC test):
+  `git switch main && git pull && git merge --no-ff <branch> && git push`.
+  Never squash or rebase (a merge commit per part keeps every part revertable with one revert).
+- Keep GitHub tidy: after a merge, delete the branch on GitHub and locally
+  (`git push origin --delete <branch>`, `git branch -d <branch>`). Only `main` and unmerged
+  work branches should exist.
 - Small commits with clear messages; never rewrite or force-push history.
 - At the end of every work session, add an entry at the top of `docs/WORKLOG.md`: date,
-  branch/PR, what changed, what was tested on the PC and the result, open problems.
+  branch, what changed, what was tested on the PC and the result, open problems.
 - Update `docs/PROJECT_CONTEXT.md` when a decision or milestone status changes.
 
 ## Checks
@@ -63,7 +65,7 @@ changed .py file is formatted and lint problems are reported at once; the git pr
 Tests must run without CARLA, pygame or pylsl installed (CI has none of them).
 
 ## Working efficiently (quality first, then tokens)
-- Start of a session: `python tools/status.py` gives git, PRs, environment and the newest log in
+- Start of a session: `python tools/status.py` gives git, environment and the newest log in
   one call. `python` means the repo's `.venv` (SessionStart hook; if status says it is not the
   .venv, use `.venv/Scripts/python`). Run commands from the repo root without a `cd ... &&` prefix so they match the allowed-command list.
 - Plan before code for anything over ~50 lines: list the files you'll touch and the "Done when"
@@ -72,16 +74,16 @@ Tests must run without CARLA, pygame or pylsl installed (CI has none of them).
   files. Don't re-read files you just edited. Never paste whole logs or large diffs.
 - Quiet output: `-q`, `--tb=short`, `| tail -30`. Short run logs: read their last lines;
   long ones (30-min drives, sessions): the `log-analyst` subagent.
-- Subagents start cold and cost a lot: use `reviewer` once per PR and `log-analyst` only for
+- Subagents start cold and cost a lot: use `reviewer` once per branch before merging and `log-analyst` only for
   long logs; do everything else inline. CARLA questions: CARLA plugin skills first, then the web.
 - No trial and error: if a fix fails twice, stop, find the root cause (logs, a small test that
   reproduces it), and say what it is before trying again.
-- Write each newly verified CARLA fact or trap into `shocksim/sim/CLAUDE.md` in the same PR.
+- Write each newly verified CARLA fact or trap into `shocksim/sim/CLAUDE.md` on the same branch.
 - One milestone (or part) per conversation. After merging, tell the owner to type `/clear`;
   if a conversation passes ~150k tokens (`/context`) mid-task, suggest `/compact`.
 
 ## Compact instructions
-When compacting, keep: the current branch and PR, the ROADMAP item and its unchecked
+When compacting, keep: the current branch, the ROADMAP item and its unchecked
 "Done when" lines, decisions made this session, failing tests and their errors, and what the
 owner reported. Drop file contents that can be re-read.
 

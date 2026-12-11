@@ -2,7 +2,7 @@
 
 This is the work plan for Claude Code on the work PC. Take the first milestone whose status in
 `docs/PROJECT_CONTEXT.md` is not "done", build it in the steps below, and check every
-"Done when" line before you merge. Each milestone is one branch and one PR (split a big one into
+"Done when" line before you merge. Each milestone part is one branch, merged into `main` without a PR (split a big one into
 numbered parts, for example `m3a-event-sandbox`, `m3b-lead-brake`).
 
 The owner does not relay anything to another Claude. You are the lead on this repo: decide

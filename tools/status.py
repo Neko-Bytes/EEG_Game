@@ -3,7 +3,7 @@
     python tools/status.py
 
 Prints, in about 15 lines: git branch and sync state, uncommitted files, merged branches
-that can be deleted, open pull requests, the Python and CARLA environment, whether the
+that can be deleted, the Python and CARLA environment, whether the
 CARLA server runs, and the summary of the newest run log. Read-only: changes nothing
 except `git fetch --prune`.
 """
@@ -11,7 +11,6 @@ except `git fetch --prune`.
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -67,24 +66,6 @@ def git_lines() -> list[str]:
     return out
 
 
-def gh_lines() -> list[str]:
-    if not shutil.which("gh"):
-        return ["gh: not installed"]
-    code, _ = _sh("gh", "auth", "status")
-    if code != 0:
-        return ["gh: NOT logged in (owner: type  ! gh auth login)"]
-    _, prs = _sh(
-        "gh",
-        "pr",
-        "list",
-        "--json",
-        "number,title,headRefName,isDraft",
-        "--template",
-        "{{range .}}#{{.number}} {{.headRefName}}: {{.title}}\n{{end}}",
-    )
-    return ["open PRs: " + ("; ".join(prs.splitlines()) if prs else "none")]
-
-
 def env_lines() -> list[str]:
     venv = ROOT / ".venv"
     in_venv = Path(sys.prefix).resolve() == venv.resolve() if venv.exists() else False
@@ -116,7 +97,7 @@ def log_lines() -> list[str]:
 
 
 def main() -> int:
-    for line in git_lines() + gh_lines() + env_lines() + log_lines():
+    for line in git_lines() + env_lines() + log_lines():
         print(line)
     return 0
 
