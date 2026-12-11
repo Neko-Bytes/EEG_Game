@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 
 BICYCLE = "bicycle"
 WALKING_M = 1.0  # a moved pedestrian that covered less than this by the next round is stuck
+WALKER_RESTARTS = 1  # extra start() attempts for a moved pedestrian that does not walk
 
 
 @dataclass(frozen=True)
@@ -376,8 +377,9 @@ class TrafficBubble:
         self._controller_of = dict(zip(traffic.walkers, traffic.controllers, strict=True))
         self.moved_by_kind: dict[str, int] = {"car": 0, "person": 0}
         self.moves_per_actor: dict[int, int] = {}
-        # moved people are checked one round later: walking (moved >= 1 m) or not
-        self._check_people: dict[int, tuple[float, float]] = {}
+        # moved people are checked one round later: walking (moved >= WALKING_M) or not;
+        # a start() can be dropped silently (CARLA skill spawn-walkers), so retry once
+        self._check_people: dict[int, tuple[tuple[float, float], int]] = {}
         self.people_walking = 0
         self.people_stuck = 0
         log.info("traffic bubble: %d road spots outside junctions", len(self._road_xy))
@@ -422,17 +424,22 @@ class TrafficBubble:
                 break
             self._move_person(people[i], spot)
             people_xy[i] = spot[:2]
-            self._check_people[people[i].id] = spot[:2]
+            self._check_people[people[i].id] = (spot[:2], 0)
 
     def _check_moved_people(self, people: list[Any], people_xy: list[tuple[float, float]]) -> None:
-        now = {a.id: p for a, p in zip(people, people_xy, strict=True)}
-        for walker_id, start in self._check_people.items():
-            p = now.get(walker_id)
-            if p is not None and math.hypot(p[0] - start[0], p[1] - start[1]) >= WALKING_M:
+        now = {a.id: (a, p) for a, p in zip(people, people_xy, strict=True)}
+        pending, self._check_people = self._check_people, {}
+        for walker_id, (start, retries) in pending.items():
+            if walker_id not in now:
+                continue  # removed by CARLA (e.g. hit by a car)
+            walker, p = now[walker_id]
+            if math.hypot(p[0] - start[0], p[1] - start[1]) >= WALKING_M:
                 self.people_walking += 1
+            elif retries < WALKER_RESTARTS:
+                self._send_walking(walker)
+                self._check_people[walker_id] = (p, retries + 1)
             else:
                 self.people_stuck += 1
-        self._check_people.clear()
 
     def _move_car(self, car: Any, spot: Any) -> None:
         import carla
@@ -449,12 +456,23 @@ class TrafficBubble:
             return
         controller.stop()
         x, y, z = spot
-        walker.set_location(carla.Location(x, y, z + self._cfg.walker_spawn_height_m))
+        walker.set_location(carla.Location(x, y, z + self._cfg.walker_move_height_m))
+        self._send_walking(walker, controller)
+        self._count(walker.id, "person")
+
+    def _send_walking(self, walker: Any, controller: Any = None) -> None:
+        """(Re)start a pedestrian's AI towards a pooled navmesh point; after arriving the
+        AI picks its own next targets."""
+        import carla
+
+        if controller is None:
+            controller = self._sim.world.get_actor(self._controller_of.get(walker.id, 0))
+            if controller is None:
+                return
         controller.start()
-        if self._nav.points:  # any pooled point; after arriving the AI picks its own
+        if self._nav.points:
             dx, dy, dz = self._rng.choice(self._nav.points)
             controller.go_to_location(carla.Location(dx, dy, dz))
-        self._count(walker.id, "person")
 
     def _count(self, actor_id: int, kind: str) -> None:
         self.moved_by_kind[kind] += 1

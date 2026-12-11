@@ -84,6 +84,7 @@ class TrafficBubbleSystem(BaseSystem):
         view = driver_view(self.ego.vehicle)
         if now >= self._next_step_s:
             self._next_step_s = now + self.every_s
+            self.ego.bring_spectator()  # keep streaming centred on the driver
             self.bubble.step(view)
         elif now >= self._next_sample_s:  # never both in one frame: each costs CARLA time
             self._next_sample_s = now + self.sample_every_s

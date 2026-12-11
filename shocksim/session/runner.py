@@ -57,6 +57,9 @@ def run_free_drive(
 
     with carla_session(s.carla) as sim:
         ego = EgoVehicle.spawn(sim.world, sim.actors, s.ego, s.display)
+        ego.bring_spectator()
+        for _ in range(s.carla.streaming_settle_frames):  # let the area around the car load
+            sim.tick()
         bubble: list[BaseSystem] = []
         if traffic:
             road_spots = road_spawn_points(sim.world.get_map())

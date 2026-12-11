@@ -125,6 +125,12 @@ class EgoVehicle:
             carla.VehicleControl(throttle=throttle, steer=steer, brake=brake)
         )
 
+    def bring_spectator(self) -> None:
+        """Park CARLA's spectator on this car. Big maps stream in the world and the
+        pedestrian navmesh around the spectator (~1 km); it idles at (0, 0) otherwise,
+        far from the driver and keeping a second area loaded (Town12, 2026-12-11)."""
+        self.vehicle.get_world().get_spectator().set_transform(self.vehicle.get_transform())
+
     def set_autopilot(self, traffic_manager: Any) -> None:
         """Test mode: the Traffic Manager drives the ego car (long unattended runs)."""
         self.vehicle.set_autopilot(True, traffic_manager.get_port())

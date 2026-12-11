@@ -6,6 +6,7 @@ carla:
   port: 2000
   timeout_s: 20.0
   weather: ClearNoon       # a CARLA preset (ClearNoon, ClearSunset, CloudyNoon, ...); the map default is grey
+  streaming_settle_frames: 60  # world steps after placing the car, so its area streams in
   map_load_timeout_s: 240.0 # loading Town12 takes ~70 s
   cleanup_timeout_s: 5.0   # shorter wait when tidying up, so a crashed server does not hang the exit
   map: Town12              # big map (10 x 10 km); Town10HD_Opt is the small city (decided 2026-12-11)
@@ -74,7 +75,7 @@ traffic:
   vehicle_types: [car, van, truck, bus, motorcycle]
   exclude_vehicles: [ambulance, firetruck, dodgecop]   # kept for events (ambulance in M5)
   min_spawn_distance_m: 30.0   # no traffic appears right next to the driver's car
-  max_spawn_distance_m: 250.0  # traffic starts around the driver (big map)
+  max_spawn_distance_m: 400.0  # traffic starts around the driver (big map)
   speed_difference_pct: 10.0   # cars drive 10% below the speed limit (negative = faster)
   follow_distance_m: 2.5       # gap cars keep to the car in front when stopped
   cyclist_speed_difference_pct: 60.0   # bikes at 40% of the speed limit (~20 km/h in town)
@@ -85,11 +86,12 @@ traffic:
   walker_speed_min_mps: 1.0
   walker_speed_max_mps: 1.6
   walker_spawn_height_m: 2.0   # CARLA rejects spawns at pavement height (collision)
+  walker_move_height_m: 1.0    # moving a person: lowest drop CARLA accepts (2 m drops can tip them over)
   walker_settle_frames: 5
   walker_search_draws: 2000   # start-up search for pavement spots (~10 ms per draw)
   # Traffic bubble for big maps: cars, bikes and people left far behind are moved to free
   # spots around the driver, so the city stays alive wherever you drive. 0 = off.
-  recycle_far_m: 300.0
+  recycle_far_m: 400.0         # well beyond recycle_max_m, or cars driving away bounce back
   recycle_min_m: 120.0         # out of sight: never closer than this
   recycle_max_m: 250.0
   recycle_clearance_m: 15.0
@@ -101,7 +103,7 @@ traffic:
   walker_recycle_far_m: 500.0
   walker_recycle_max_m: 450.0
   walker_pool_capacity: 200
-  nav_sample_every_s: 0.2
+  nav_sample_every_s: 0.5      # 0.2 cost 1.8 ms per frame on average (98.6% smooth)
   view_margin_deg: 25.0        # nothing appears within half the camera FOV + this of the heading
 
 session:

@@ -26,6 +26,7 @@ class CarlaConfig:
     port: int
     timeout_s: float
     weather: str  # name of a carla.WeatherParameters preset, e.g. ClearNoon
+    streaming_settle_frames: int  # steps after placing the car before spawning traffic
     map_load_timeout_s: float  # loading a big map takes much longer than normal calls
     cleanup_timeout_s: float  # used while tidying up after a drive
     map: str
@@ -150,6 +151,7 @@ class TrafficConfig:
     walker_cross_factor: float  # share of pedestrians that cross roads (0-1)
     walker_speed_min_mps: float
     walker_speed_max_mps: float
+    walker_move_height_m: float  # drop height when the bubble moves a person
     walker_spawn_height_m: float  # spawn above the pavement; at ground level spawns collide
     walker_settle_frames: int  # world steps between creating walker AIs and starting them
     walker_search_draws: int  # random pavement points tried when looking for nearby ones
