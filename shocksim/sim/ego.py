@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..config import DisplayConfig, EgoConfig
+from ..core.response import invert_response
 from .world import ActorRegistry
 
 log = logging.getLogger(__name__)
@@ -75,6 +76,7 @@ def apply_handling(vehicle: Any, ego: EgoConfig) -> None:
 class EgoVehicle:
     vehicle: Any
     camera: DriverCamera
+    throttle_response: list[list[float]]  # see core/response.py
 
     @classmethod
     def spawn(
@@ -116,13 +118,15 @@ class EgoVehicle:
             )
         )
         log.info("ego %s spawned at point %d", bp.id, ego.spawn_point)
-        return cls(vehicle, DriverCamera(sensor, display.width_px, display.height_px))
+        camera = DriverCamera(sensor, display.width_px, display.height_px)
+        return cls(vehicle, camera, ego.throttle_response)
 
     def apply_control(self, steer: float, throttle: float, brake: float) -> None:
         import carla
 
+        carla_throttle = invert_response(self.throttle_response, throttle)
         self.vehicle.apply_control(
-            carla.VehicleControl(throttle=throttle, steer=steer, brake=brake)
+            carla.VehicleControl(throttle=carla_throttle, steer=steer, brake=brake)
         )
 
     def bring_spectator(self) -> None:

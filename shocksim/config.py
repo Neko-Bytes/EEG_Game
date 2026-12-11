@@ -14,6 +14,7 @@ from typing import Any, Literal
 import yaml
 
 from .core.markers import CATCH
+from .core.response import check_response_table
 from .core.typed import ConfigError, from_dict, require
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -86,6 +87,7 @@ class ControlsConfig:
     brake_pressed_value: float  # raw value at the driver's emergency-stop press
     throttle_gamma: float
     brake_gamma: float
+    pedal_deadzone: float  # share of pedal travel at the top that counts as released
     steer_deadzone: float
     keyboard_steer_rate_per_s: float
 
@@ -120,12 +122,17 @@ class EgoConfig:
     max_steer_angle_deg: float  # front road-wheel angle at full lock (real cars ~30-40)
     steer_reduction_at_speed: bool  # false = same steering at every speed (1:1 with the wheel)
     max_brake_torque_nm: float  # per wheel at full brake
+    # measured [CARLA throttle, share of full acceleration] rows; inverted so the pedal
+    # gives proportional acceleration (core/response.py)
+    throttle_response: list[list[float]]
 
     def validate(self) -> None:
         require(10 <= self.max_steer_angle_deg <= 80, "max_steer_angle_deg: must be 10-80")
         require(200 <= self.max_brake_torque_nm <= 5000, "max_brake_torque_nm: must be 200-5000")
         require(self.blueprint.startswith("vehicle."), "blueprint: must start with 'vehicle.'")
         require(self.spawn_point >= 0, "spawn_point: must be >= 0")
+        problem = check_response_table(self.throttle_response)
+        require(problem is None, f"throttle_response: {problem}")
         parts = self.color.split(",")
         require(
             len(parts) == 3 and all(p.strip().isdigit() and int(p) <= 255 for p in parts),

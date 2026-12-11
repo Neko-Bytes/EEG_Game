@@ -44,8 +44,10 @@ controls:
   throttle_pressed_value: -1.0
   brake_released_value: 1.0
   brake_pressed_value: -0.7969   # raw value at an emergency-stop press (full brake)
-  throttle_gamma: 1.0            # 1 = linear; below 1 = stronger early in the pedal travel
-  brake_gamma: 0.5               # half pedal = ~71% brake (2026-12-11: owner wanted more bite; 0.7 felt weak)
+  throttle_gamma: 1.0            # shape of pedal -> share of acceleration; 1 = proportional
+  pedal_deadzone: 0.02           # first 2% of pedal travel does nothing (a resting foot)
+  brake_gamma: 1.0               # linear: CARLA's brake is proportional (10% 0.17 g .. 100% 1.28 g),
+                                 # so deceleration follows the pedal (0.5 felt on/off, 2026-12-11)
   steer_deadzone: 0.0
   keyboard_steer_rate_per_s: 2.5   # how fast A/D steering moves (full lock per 0.4 s)
 
@@ -66,6 +68,22 @@ ego:
   # 1800 Nm (~1.25 g) = a sporty car; the pedal curve (brake_gamma) sets how fast it bites.
   # CARLA's default 1000 Nm gave only 0.72 g and felt weak (owner test 2026-12-07).
   max_brake_torque_nm: 1800.0
+  # CARLA's engine answers the throttle very unevenly (below 20%: nothing; 50%: 22% of full
+  # acceleration). Measured on vehicle.lincoln.mkz, Town12, 2026-12-11 (logs/throttle_probe.py,
+  # mean of standstill and 40 km/h): [throttle, share of full acceleration]. The car inverts
+  # it, so X% pedal = X% of the acceleration. Re-measure if the car or CARLA changes.
+  throttle_response:
+    - [0.0, 0.0]
+    - [0.1, 0.0]
+    - [0.2, 0.014]
+    - [0.3, 0.07]
+    - [0.4, 0.15]
+    - [0.5, 0.22]
+    - [0.6, 0.32]
+    - [0.7, 0.45]
+    - [0.8, 0.61]
+    - [0.9, 0.79]
+    - [1.0, 1.0]
 
 traffic:
   vehicles: 10                 # Town12: more traffic costs CPU time and drops below 30 fps (2026-12-11)

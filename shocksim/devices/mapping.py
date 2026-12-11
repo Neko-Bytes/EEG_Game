@@ -10,7 +10,10 @@ from ..config import ControlsConfig
 
 @dataclass(frozen=True)
 class ControlInput:
-    """Driver input for one frame. steer: -1 (left) .. 1 (right); pedals: 0 .. 1."""
+    """Driver input for one frame. steer: -1 (left) .. 1 (right); pedals: 0 .. 1.
+
+    throttle is the driver's demand as a share of the car's full acceleration; the car
+    turns it into CARLA throttle (sim/ego.py, core/response.py)."""
 
     steer: float = 0.0
     throttle: float = 0.0
@@ -78,6 +81,6 @@ def wheel_input(get_axis: Callable[[int], float], c: ControlsConfig) -> ControlI
     brake = pedal_fraction(get_axis(c.brake_axis), c.brake_released_value, c.brake_pressed_value)
     return ControlInput(
         steer=apply_deadzone(steer, c.steer_deadzone),
-        throttle=pedal_curve(throttle, c.throttle_gamma),
-        brake=pedal_curve(brake, c.brake_gamma),
+        throttle=pedal_curve(apply_deadzone(throttle, c.pedal_deadzone), c.throttle_gamma),
+        brake=pedal_curve(apply_deadzone(brake, c.pedal_deadzone), c.brake_gamma),
     )
