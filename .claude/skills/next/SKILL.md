@@ -9,11 +9,14 @@ Work through one ROADMAP milestone (or one numbered part of it) per run.
    only its section in `docs/ROADMAP.md`. If a branch for it exists (`git branch -a`), carry on
    there; otherwise `git switch main && git pull` and create `m<N><part>-<short-name>`.
    Split a big milestone into parts (one PR each) and say which part you are doing.
-2. **Plan.** Short plan in the conversation: files to add or change, tests to add, which
-   "Done when" lines this part covers, what you need from the owner. Read only the code you
-   will touch (grep for the symbol first). For CARLA APIs, check the CARLA plugin skills
-   (`list_skills`, `read_skill`) before the web. Stop for the owner's OK only if the plan changes
-   a decision in PROJECT_CONTEXT.
+2. **Plan (the step that prevents rework).** Short plan in the conversation: files to add or
+   change, tests to add, which "Done when" lines this part covers, and the measurable target
+   (e.g. "29+ fps for 99% of frames", "fires within 1 m of the slot"). Read only the code you
+   will touch (grep for the symbol first). For CARLA code, read `shocksim/sim/CLAUDE.md`, then
+   the CARLA plugin skills (`list_skills`, `read_skill`), then the web; never guess an API.
+   List the owner-facing choices (how something looks, feels or sounds) and ask them in ONE
+   message before building, with a recommended default for each. Stop for the owner's OK only
+   for those choices or a change to a decision in PROJECT_CONTEXT.
 3. **Build in small steps.** Write the pure-Python logic and its test first, then the CARLA or
    pygame glue. The edit hook formats each file and reports lint at once. After each step run
    `python tools/check.py` (one line when green). Fix the code, never the test, unless the test

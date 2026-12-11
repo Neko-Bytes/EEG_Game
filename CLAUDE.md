@@ -74,7 +74,11 @@ Tests must run without CARLA, pygame or pylsl installed (CI has none of them).
   long ones (30-min drives, sessions): the `log-analyst` subagent.
 - Subagents start cold and cost a lot: use `reviewer` once per PR and `log-analyst` only for
   long logs; do everything else inline. CARLA questions: CARLA plugin skills first, then the web.
-- One milestone (or part) per conversation. After merging, tell the owner to type `/clear`.
+- No trial and error: if a fix fails twice, stop, find the root cause (logs, a small test that
+  reproduces it), and say what it is before trying again.
+- Write each newly verified CARLA fact or trap into `shocksim/sim/CLAUDE.md` in the same PR.
+- One milestone (or part) per conversation. After merging, tell the owner to type `/clear`;
+  if a conversation passes ~150k tokens (`/context`) mid-task, suggest `/compact`.
 
 ## Compact instructions
 When compacting, keep: the current branch and PR, the ROADMAP item and its unchecked
