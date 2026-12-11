@@ -12,46 +12,66 @@ PROJECT_CONTEXT, and ask the owner only for things a person must do or judge.
 ## Defaults for open questions (use these unless the owner says otherwise)
 | Question | Default | Change it when |
 |---|---|---|
-| Map | Town10HD, with a route that visits as many different streets as possible | In M2, measure fps and the route length on Town12 (or Town13). Switch only if it holds 29+ fps at High and gives a loop of at least 4 km without repeats. Tell the owner the numbers. |
+| Map | Town10HD (dense, 30 fps measured) with Town12 as the big-map option; see M2 for the numbers | Town12 traffic gets cheap enough for a dense city at 29+ fps |
 | Navigation | On-screen arrows plus a distance to the turn ("Turn left in 80 m") | The owner finds them distracting |
 | Baselines | 2 min eyes closed + 2 min eyes open (already in session.yaml) | The owner or study lead asks for 30 s |
 | Photodiode input | Square on screen now; input route decided in M4 with the owner | The owner says which device the eego has free (AUX channel or Arduino) |
 | Repo visibility | Public while there is no participant data | Remind the owner to make it private before the first real participant (M5) |
 | Sound | pygame mixer, free sounds only (CC0 or self-made), stored in `assets/sounds/` with their licence in `assets/sounds/LICENSES.md` | Never pay for assets without asking |
 
-## M2: City life and route
-Goal: a living city and a fixed route the driver follows, stable for 30 minutes.
-1. `sim/traffic.py`: Traffic Manager cars (`traffic.vehicles`), walkers with the AI controller
-   (`traffic.walkers`), and cyclists (bike blueprints driven by the Traffic Manager). Seeded with
-   `traffic.seed`, so it is reproducible. Everything is registered in the ActorRegistry. Use the CARLA
-   plugin's skills for spawning walkers and the Traffic Manager in sync mode.
-2. `tools/route_recorder.py`: drive the route once and save the waypoints to
-   `config/routes/<name>.yaml`, with candidate event **slots** (places where a hazard can appear from
-   cover: parked cars, crossings, junctions). `sim/route.py` loads the route, gives the distance along
-   it, and gives the next turn.
-3. Navigation arrows in `devices/display.py` (a small arrow and distance at the top of the screen).
-   Leaving the route shows "Turn around when safe", and a re-route takes the driver back.
-4. Engine sound in `devices/audio.py` (pitch follows speed) as a System.
-5. `drive` command gains `--route <name>`; a run log goes to `logs/` with fps statistics.
-6. Map check (see Defaults table): measure, write the result in PROJECT_CONTEXT.
+## M2: A playable driving game first (owner's priority, 2026-12-11)
+Goal: a game that is good to drive for 30 minutes before any shock event is built: a dense,
+believable city, a natural car feel, a clear menu, sound, mirrors, steady 30 fps. No event
+work until this milestone is done. One branch per part, each tried by the owner.
+
+Measured 2026-12-11 (autopilot, High + DLSS, `tools/bench_drive.py`): Town10HD with 30 cars,
+5 bikes, 60 people: 99.89% of frames at 29+ fps, CARLA 1.8 ms per frame (room for more).
+Town12: at most 10 / 2 / 20 (traffic costs CPU there), needs the teleport bubble, which the
+owner still sees. Town15: 23.6 fps even empty (not usable). ClearNight costs 2-5 fps.
+
+Parts, in this order:
+- a. Maps: per-map profiles in config (start places, recommended traffic, which weathers).
+  Town10HD the main city; Town12 kept as the big-map option if its traffic cost can be cut
+  (time-boxed look at why its traffic costs so much CPU). Town15 not offered.
+- b. Living city: whole-map persistent traffic on Town10HD (nothing teleports, so nothing
+  pops up), cars that never block junctions or stand still for no reason (find the cause in
+  the log first), parked cars along the kerbs (physics off: cheap), more people incl.
+  standing groups. Defaults = the densest measured smooth.
+- c. Car feel: brake reaches full force before the stiff end of the G923 pedal (a "brake
+  strength" setting), throttle as now; paddle gears D/N/R (right up, left down, only below
+  ~5 km/h), gear on screen; no creeping at start.
+- d. Mirrors: rear and side mirror pictures from small rear-facing cameras (lower size and
+  maybe half rate, as racing games do); cost measured; anything that appears must be hidden
+  from the mirrors too.
+- e. Game UI: easy menu with standard controls (tabs, sliders, drop-downs); every setting in
+  one place: map, start place, weather/time, traffic, graphics, mirrors, sound, brake
+  strength; each map's own defaults; Esc pause menu.
+- f. Sound: engine, road and wind, tyre screech, city ambience, each with a volume.
 
 Done when:
-- [ ] Tests for the route maths, slot loading and traffic config pass without CARLA.
-- [ ] A 30-minute drive on the PC: no crash, fps at 29+ for 99% of frames (log in `logs/`),
-      all actors removed afterwards (check with a fresh `check_setup`).
-- [ ] Owner checks: the traffic looks natural, the arrows are easy to follow, the engine sound is OK.
+- [ ] Tests for every pure part (settings, profiles, gears, mapping) pass without CARLA.
+- [ ] A 30-minute drive on the PC with the default settings: no crash, 29+ fps for 99% of
+      frames (log in `logs/`), all actors removed afterwards.
+- [ ] Owner checks: traffic looks natural (nothing appears in view, nobody blocks for no
+      reason), the city feels lived in, brake/throttle/gears feel right, the menu is easy,
+      mirrors and sound are OK.
 
 ## M3: First events
 Goal: the event framework works end to end with three events, testable without a full session.
-1. `tools/event_sandbox.py`: drive to a chosen slot and fire one chosen event on demand (or keep
+1. Route: `tools/route_recorder.py` drives the route once and saves waypoints to
+   `config/routes/<name>.yaml` with candidate event **slots** (places where a hazard can
+   appear from cover: parked cars, crossings, junctions); `sim/route.py` gives the distance
+   along it and the next turn; navigation arrows with a distance ("Turn left in 80 m");
+   `drive --route <name>`. (Moved here from M2: only events need a fixed route.)
+2. `tools/event_sandbox.py`: drive to a chosen slot and fire one chosen event on demand (or keep
    firing the same event at each lap), for tuning distances.
-2. Events in `shocksim/events/`, each with Params in `config/events.yaml`:
+3. Events in `shocksim/events/`, each with Params in `config/events.yaml`:
    `lead_brake`, `ped_dash` (walker runs out from behind a parked vehicle), `cyclist_swerve`.
    Arm about 150 m before the slot, out of the driver's sight. Trigger by distance or a 2.0 s
    time-to-collision. Send ONSET in the frame the action starts.
-3. Reaction logging: the first brake press and the first steering change above a threshold after
+4. Reaction logging: the first brake press and the first steering change above a threshold after
    onset, with their latency in ms (thresholds go in config).
-4. Catch versions (look-alikes with no danger), for example a walker who stops at the kerb.
+5. Catch versions (look-alikes with no danger), for example a walker who stops at the kerb.
 
 Done when:
 - [ ] Event lifecycle tests with a fake world pass; every spawned actor is tracked and cleaned up.

@@ -66,6 +66,13 @@ when a decision changes, update this file in the same branch.
 - **Traffic types** (2026-12-07): cars/vans/trucks/buses/motorbikes, cyclists, pedestrians,
   seeded; ambulance, fire truck and police car kept for events.
 
+- **Playable game before events** (2026-12-11, owner): M2 is now "a playable driving game"
+  (dense city, car feel, menu, mirrors, sound, 30 fps); events start in M3 only after it.
+  The fixed route moved to M3.
+- **Map measurements** (2026-12-11, autopilot, High + DLSS): Town10HD 30 cars / 5 bikes /
+  60 people 99.89% smooth (CARLA 1.8 ms); Town12 max ~10 / 2 / 20, its teleport bubble is
+  visible to the owner; Town15 23.6 fps empty (dropped). ClearNight costs 2-5 fps.
+
 ## Planned events (no custom animation needed)
 lead_brake, ped_dash (walker runs out from behind a parked vehicle), cyclist_swerve, red_light
 (car runs a red light), cut_in, oncoming_drift, ambulance (siren played by our audio, CARLA has
@@ -81,7 +88,7 @@ no event type twice in a row, types balanced; plan seeded by participant ID.
 |---|------|--------|
 | M0 | Foundation: config, markers, schedule, loop, event base, setup check | done: PR #1 |
 | M1 | Free drive with G923, driver camera, display, photodiode square | done: PR #2, #4 (PC setup), #5 (driving feel; tested 30 fps, owner OK) |
-| M2 | Traffic, walkers, cyclists, recorded route with arrows, engine sound | in progress: m2a traffic + big map + DLSS + bubble (owner test pending); m2b route + arrows; m2c engine sound |
+| M2 | A playable driving game: maps, living city, car feel + gears, mirrors, menu, sound | in progress: m2b pedals + hidden spawning and m2c menu built, owner test said not good enough (traffic pops, brake weak, menu unclear); replanned 2026-12-11 |
 | M3 | Event framework in use + first events + event sandbox tool | |
 | M4 | LSL markers and telemetry, photodiode timing test | |
 | M5 | Remaining events, sounds, scheduler wiring, baselines, blocks, surveys | |
