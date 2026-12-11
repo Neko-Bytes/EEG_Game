@@ -47,7 +47,7 @@ def _convert(value: Any, tp: Any, path: str) -> Any:
             raise ConfigError(f"{path}: must be one of {list(args)}, got {value!r}")
         return value
 
-    if dataclasses.is_dataclass(tp):
+    if isinstance(tp, type) and dataclasses.is_dataclass(tp):
         if not isinstance(value, dict):
             raise ConfigError(f"{path}: expected a section (mapping), got {type(value).__name__}")
         return from_dict(tp, value, path)

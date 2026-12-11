@@ -69,7 +69,9 @@ def _run(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="shocksim", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        prog="shocksim", description=(__doc__ or "").strip().split("\n")[0]
+    )
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--config-dir", type=Path, default=None, help="folder with session.yaml")
     common.add_argument("-v", "--verbose", action="store_true")

@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 
 from shocksim.core.markers import CATCH
@@ -16,7 +18,7 @@ TYPES = [
 
 
 def make(pid="P01", **kw):
-    args = dict(event_types=TYPES, blocks=3, slots_per_block=6, catch_per_block=1)
+    args: dict[str, Any] = dict(event_types=TYPES, blocks=3, slots_per_block=6, catch_per_block=1)
     args.update(kw)
     return build_plan(pid, **args)
 

@@ -1,0 +1,7 @@
+# Same line endings on every PC (stops CRLF breaking shell hooks and ruff diffs)
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.png binary
+*.wav binary
+*.ogg binary

@@ -46,7 +46,7 @@ def wait_ready(host: str, port: int, timeout_s: float) -> str | None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").strip().split("\n")[0])
     parser.add_argument("--root", default=os.environ.get("CARLA_ROOT"), help="CARLA folder")
     args = parser.parse_args()
     if not args.root:

@@ -55,21 +55,30 @@ inventing CARLA procedures, but keep this repo's architecture rules below.
   branch/PR, what changed, what was tested on the PC and the result, open problems.
 - Update `docs/PROJECT_CONTEXT.md` when a decision or milestone status changes.
 
-## Checks before every commit
-    ruff format . && ruff check . && pytest -q --tb=short
-Or hand them to the `checker` subagent, which returns only the failures.
+## Checks
+    python tools/check.py        # format + lint + types (pyright) + tests; one line when all pass
+Run it after each step and before every commit. Hooks do the rest: after every Edit/Write the
+changed .py file is formatted and lint problems are reported at once; the git pre-commit hook
+(`.githooks/`, on via `git config core.hooksPath .githooks`) blocks commits that fail the checks.
 Tests must run without CARLA, pygame or pylsl installed (CI has none of them).
 
 ## Working efficiently (quality first, then tokens)
+- Start of a session: `python tools/status.py` gives git, PRs, environment and the newest log in
+  one call. `python` means the repo's `.venv` (SessionStart hook; if status says it is not the
+  .venv, use `.venv/Scripts/python`). Run commands from the repo root without a `cd ... &&` prefix so they match the allowed-command list.
 - Plan before code for anything over ~50 lines: list the files you'll touch and the "Done when"
-  checks, then build in small steps and run the tests after each one.
-- Read only what you need: start from the layout in README and use grep/glob before opening
-  whole files. Don't re-read files you just edited.
-- Keep noisy output out of the conversation: quiet flags (`-q`, `--tb=short`, `| tail -30`),
-  and the `log-analyst` subagent for run logs in `logs/`. CARLA questions: CARLA plugin skills
-  first, then the web.
-- Before opening a PR, ask the `reviewer` subagent to check the diff against these rules.
-- One milestone (or part) per conversation. After merging, tell the owner to type `/clear`.
+  checks, then build in small steps (pure logic + test first, CARLA/pygame glue second).
+- Read only what you need: grep/glob first, then the lines you need (offset/limit), not whole
+  files. Don't re-read files you just edited. Never paste whole logs or large diffs.
+- Quiet output: `-q`, `--tb=short`, `| tail -30`. Short run logs: read their last lines;
+  long ones (30-min drives, sessions): the `log-analyst` subagent.
+- Subagents start cold and cost a lot: use `reviewer` once per PR and `log-analyst` only for
+  long logs; do everything else inline. CARLA questions: CARLA plugin skills first, then the web.
+- No trial and error: if a fix fails twice, stop, find the root cause (logs, a small test that
+  reproduces it), and say what it is before trying again.
+- Write each newly verified CARLA fact or trap into `shocksim/sim/CLAUDE.md` in the same PR.
+- One milestone (or part) per conversation. After merging, tell the owner to type `/clear`;
+  if a conversation passes ~150k tokens (`/context`) mid-task, suggest `/compact`.
 
 ## Compact instructions
 When compacting, keep: the current branch and PR, the ROADMAP item and its unchecked

@@ -133,7 +133,7 @@ def check_lsl() -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").strip().split("\n")[0])
     parser.add_argument("--host", default=None, help="CARLA host (default: from session.yaml)")
     parser.add_argument("--port", type=int, default=None)
     parser.add_argument("--config-dir", type=Path, default=None)
