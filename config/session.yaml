@@ -106,7 +106,6 @@ traffic:
   walker_spawn_height_m: 2.0   # CARLA rejects spawns at pavement height (collision)
   walker_walking_min_m: 1.0    # a moved person that walked less by the next round is stuck
   walker_restarts: 1           # start() can be dropped silently (CARLA skill), so retry once
-  walker_move_height_m: 1.0    # moving a person: lowest drop CARLA accepts (2 m drops can tip them over)
   walker_settle_frames: 5
   walker_search_draws: 2000   # start-up search for pavement spots (~10 ms per draw)
   # Traffic bubble for big maps: cars, bikes and people left far behind are moved to free

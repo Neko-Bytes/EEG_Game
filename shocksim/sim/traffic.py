@@ -429,11 +429,19 @@ class TrafficBubble:
         self.sight_blocked = 0  # in-view spots hidden behind buildings etc.
         self._nav = NavPool(cfg.walker_recycle_max_m, cfg.walker_pool_capacity)
         self._controller_of = dict(zip(traffic.walkers, traffic.controllers, strict=True))
+        library = sim.world.get_blueprint_library()
+        self._walker_bps = sorted(library.filter("walker.pedestrian.*"), key=lambda b: b.id)
+        self._controller_bp = library.find("controller.ai.walker")
+        # people respawned last round, waiting for their AI (it needs the body to exist)
+        self._pending_walkers: list[int] = []
         self.moved_by_kind: dict[str, int] = {"car": 0, "person": 0}
         self.moves_per_actor: dict[int, int] = {}
         # moved people are checked one round later: walking (moved >= walker_walking_min_m) or not;
         # a start() can be dropped silently (CARLA skill spawn-walkers), so retry once
         self._check_people: dict[int, tuple[tuple[float, float], int]] = {}
+        # the first-spawn pedestrians get the same check (are freshly spawned people reliable?)
+        for walker in sim.world.get_actors(traffic.walkers):
+            self._check_people[walker.id] = (_xy(walker), cfg.walker_restarts)
         self.people_walking = 0
         self.people_stuck = 0
         log.info("traffic bubble: %d road spots outside junctions", len(self._road_xy))
@@ -469,6 +477,7 @@ class TrafficBubble:
     def step(self, view: DriverView, eye: Any) -> None:
         """eye: carla.Location of the driver's camera."""
         cfg = self._cfg
+        self._attach_pending_walkers()
         hidden = self._sight(view, eye)
         world = self._sim.world
         cars = list(world.get_actors(self._traffic.vehicles + self._traffic.cyclists))
@@ -500,9 +509,8 @@ class TrafficBubble:
             spot = self._nav.take(view, self._walker_ring, taken, cfg.recycle_clearance_m, hidden)
             if spot is None:
                 break
-            self._move_person(people[i], spot)
+            self._respawn_person(people[i], spot)
             people_xy[i] = spot[:2]
-            self._check_people[people[i].id] = (spot[:2], 0)
         self.sight_rays += hidden.rays
         self.sight_blocked += hidden.blocked_count
 
@@ -528,17 +536,48 @@ class TrafficBubble:
         car.set_transform(spot)
         self._count(car.id, "car")
 
-    def _move_person(self, walker: Any, spot: tuple[float, float, float]) -> None:
+    def _respawn_person(self, walker: Any, spot: tuple[float, float, float]) -> None:
+        """Replace a far pedestrian with a new one at a hidden navmesh spot. Teleporting
+        a walker (AI stop, move, start) left ~half of them standing (2026-12-11); a fresh
+        spawn walks reliably. Its AI is attached next round (_attach_pending_walkers)."""
         import carla
 
-        controller = self._sim.world.get_actor(self._controller_of.get(walker.id, 0))
-        if controller is None:
-            return
-        controller.stop()
+        actors = self._sim.actors
+        controller = self._sim.world.get_actor(self._controller_of.pop(walker.id, 0))
+        if controller is not None:
+            controller.stop()
+            actors.destroy(controller)
+            self._traffic.controllers.remove(controller.id)
+        actors.destroy(walker)
+        self._traffic.walkers.remove(walker.id)
         x, y, z = spot
-        walker.set_location(carla.Location(x, y, z + self._cfg.walker_move_height_m))
-        self._send_walking(walker, controller)
-        self._count(walker.id, "person")
+        bp = self._rng.choice(self._walker_bps)
+        if bp.has_attribute("is_invincible"):
+            bp.set_attribute("is_invincible", "false")
+        where = carla.Transform(carla.Location(x, y, z + self._cfg.walker_spawn_height_m))
+        new = self._sim.world.try_spawn_actor(bp, where)
+        if new is None:
+            return
+        actors.add(new)
+        self._pending_walkers.append(new.id)
+        self._count(new.id, "person")
+
+    def _attach_pending_walkers(self) -> None:
+        import carla
+
+        world = self._sim.world
+        pending, self._pending_walkers = self._pending_walkers, []
+        for walker in world.get_actors(pending):
+            controller = world.spawn_actor(self._controller_bp, carla.Transform(), walker)
+            self._sim.actors.add(controller)
+            self._traffic.walkers.append(walker.id)
+            self._traffic.controllers.append(controller.id)
+            self._controller_of[walker.id] = controller.id
+            controller.set_max_speed(
+                self._rng.uniform(self._cfg.walker_speed_min_mps, self._cfg.walker_speed_max_mps)
+            )
+            self._send_walking(walker, controller)
+            self._check_people[walker.id] = (_xy(walker), 0)
 
     def _send_walking(self, walker: Any, controller: Any = None) -> None:
         """(Re)start a pedestrian's AI towards a pooled navmesh point; after arriving the
