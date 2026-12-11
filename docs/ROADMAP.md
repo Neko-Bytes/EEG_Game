@@ -31,8 +31,8 @@ owner still sees. Town15: 23.6 fps even empty (not usable). ClearNight costs 2-5
 
 Parts, in this order:
 - a. Maps: per-map profiles in config (start places, recommended traffic, which weathers).
-  Town10HD the main city; Town12 kept as the big-map option if its traffic cost can be cut
-  (time-boxed look at why its traffic costs so much CPU). Town15 not offered.
+  Town10HD and Town12 (owner: both need realistic dense traffic and pedestrians, so find
+  out why Town12 traffic costs so much CPU and cut it). Town15 not offered.
 - b. Living city: whole-map persistent traffic on Town10HD (nothing teleports, so nothing
   pops up), cars that never block junctions or stand still for no reason (find the cause in
   the log first), parked cars along the kerbs (physics off: cheap), more people incl.
@@ -40,8 +40,9 @@ Parts, in this order:
 - c. Car feel: brake reaches full force before the stiff end of the G923 pedal (a "brake
   strength" setting), throttle as now; paddle gears D/N/R (right up, left down, only below
   ~5 km/h), gear on screen; no creeping at start.
-- d. Mirrors: rear and side mirror pictures from small rear-facing cameras (lower size and
-  maybe half rate, as racing games do); cost measured; anything that appears must be hidden
+- d. Mirrors (owner: only the inside rear-view and the left side mirror, only if they cost
+  no fps or feel; else skip with the reason): small rear-facing cameras (lower size, maybe
+  half rate, as racing games do); cost measured first; anything that appears must be hidden
   from the mirrors too.
 - e. Game UI: easy menu with standard controls (tabs, sliders, drop-downs); every setting in
   one place: map, start place, weather/time, traffic, graphics, mirrors, sound, brake

@@ -73,6 +73,12 @@ when a decision changes, update this file in the same branch.
   60 people 99.89% smooth (CARLA 1.8 ms); Town12 max ~10 / 2 / 20, its teleport bubble is
   visible to the owner; Town15 23.6 fps empty (dropped). ClearNight costs 2-5 fps.
 
+- **Owner choices for M2** (2026-12-11): maps Town10HD and Town12, BOTH with realistic dense
+  traffic and pedestrians (Town12 must get cheaper, not just sparse); a launcher window with
+  standard controls before the drive, Esc pause menu in the game; mirrors: only the inside
+  rear-view mirror and the left side mirror, and only if they cost no fps or feel; otherwise
+  skip them and tell the owner why.
+
 ## Planned events (no custom animation needed)
 lead_brake, ped_dash (walker runs out from behind a parked vehicle), cyclist_swerve, red_light
 (car runs a red light), cut_in, oncoming_drift, ambulance (siren played by our audio, CARLA has
