@@ -10,6 +10,7 @@ from typing import Any
 
 from ..config import DisplayConfig, EgoConfig
 from ..core.response import invert_response
+from .traffic import road_spawn_points
 from .world import ActorRegistry
 
 log = logging.getLogger(__name__)
@@ -72,6 +73,15 @@ def apply_handling(vehicle: Any, ego: EgoConfig) -> None:
     )
 
 
+def start_transform(town: Any, xy: list[float]) -> Any:
+    """The spawn point outside a junction nearest to map position xy (facing along the
+    road), so a start place survives small map differences."""
+    points = road_spawn_points(town)
+    if not points:
+        raise LookupError("the map has no spawn points outside junctions")
+    return min(points, key=lambda p: math.hypot(p.location.x - xy[0], p.location.y - xy[1]))
+
+
 @dataclass
 class EgoVehicle:
     vehicle: Any
@@ -94,10 +104,8 @@ class EgoVehicle:
         if bp.has_attribute("color"):
             bp.set_attribute("color", ego.color)
 
-        spawn_points = world.get_map().get_spawn_points()
-        if ego.spawn_point >= len(spawn_points):
-            raise IndexError(f"spawn_point {ego.spawn_point} too high; map has {len(spawn_points)}")
-        vehicle = actors.add(world.spawn_actor(bp, spawn_points[ego.spawn_point]))
+        start = start_transform(world.get_map(), ego.start_places_xy_m[ego.start_place])
+        vehicle = actors.add(world.spawn_actor(bp, start))
         apply_handling(vehicle, ego)
 
         cam_bp = library.find("sensor.camera.rgb")
@@ -117,7 +125,8 @@ class EgoVehicle:
                 cam_bp, cam_tf, attach_to=vehicle, attachment_type=carla.AttachmentType.Rigid
             )
         )
-        log.info("ego %s spawned at point %d", bp.id, ego.spawn_point)
+        loc = start.location
+        log.info("ego %s starts at %s (%.0f, %.0f)", bp.id, ego.start_place, loc.x, loc.y)
         camera = DriverCamera(sensor, display.width_px, display.height_px)
         return cls(vehicle, camera, ego.throttle_response)
 

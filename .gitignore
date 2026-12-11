@@ -22,3 +22,6 @@ Thumbs.db
 
 # Recordings
 *.xdf
+
+# The player's game-menu choices (start place, weather, traffic, volumes)
+config/player.yaml

@@ -53,7 +53,10 @@ controls:
 
 ego:
   blueprint: vehicle.lincoln.mkz        # tools/check_setup.py lists alternatives if missing
-  spawn_point: 0                         # index into the map's spawn points
+  start_place: city                      # city | highway (the game menu changes it)
+  start_places_xy_m:                     # Town12 (2026-12-11): downtown has 25 junctions within
+    city: [671.0, 3977.0]                # 300 m; the highway spot has 4 lanes and a 120 km/h sign
+    highway: [-525.0, 3108.0]
   color: "20,20,20"                      # R,G,B
   # Driver-eye camera, relative to the car's centre (x forward, y right, z up)
   camera_x_m: 0.0
@@ -132,6 +135,19 @@ traffic:
   sight_margin_m: 3.0
   occluder_labels: [Buildings, Walls, Vegetation, Terrain, Bridge, Static]   # not GuardRail: cars show above it
   view_margin_deg: 25.0        # nothing appears within half the camera FOV + this of the heading
+
+game:
+  weather_choices: [ClearNoon, ClearSunset, CloudyNoon, WetNoon, SoftRainNoon, ClearNight]
+  vehicles_max: 40
+  cyclists_max: 10
+  walkers_max: 60
+  vehicles_step: 2
+  walkers_step: 5
+  # measured on Town12 at High + DLSS (2026-12-11): 30 fps with 10 / 2 / 20; more traffic
+  # costs CPU time (37 vehicles: 21 fps). The menu marks values above these.
+  smooth_vehicles: 10
+  smooth_cyclists: 2
+  smooth_walkers: 20
 
 session:
   baseline_eyes_closed_s: 120

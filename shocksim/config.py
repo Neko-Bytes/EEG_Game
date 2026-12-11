@@ -7,6 +7,7 @@ a bad value stops the program at start with the file and key in the message.
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -113,7 +114,10 @@ class ControlsConfig:
 @dataclass(frozen=True)
 class EgoConfig:
     blueprint: str
-    spawn_point: int
+    start_place: str  # a key of start_places_xy_m, chosen in the game menu
+    # where each start place is (map x, y in metres); the car starts at the nearest
+    # spawn point outside a junction, facing along the road
+    start_places_xy_m: dict[str, list[float]]
     color: str
     camera_x_m: float
     camera_y_m: float
@@ -130,7 +134,14 @@ class EgoConfig:
         require(10 <= self.max_steer_angle_deg <= 80, "max_steer_angle_deg: must be 10-80")
         require(200 <= self.max_brake_torque_nm <= 5000, "max_brake_torque_nm: must be 200-5000")
         require(self.blueprint.startswith("vehicle."), "blueprint: must start with 'vehicle.'")
-        require(self.spawn_point >= 0, "spawn_point: must be >= 0")
+        require(
+            self.start_place in self.start_places_xy_m,
+            f"start_place: must be one of {sorted(self.start_places_xy_m)}",
+        )
+        require(
+            all(len(xy) == 2 for xy in self.start_places_xy_m.values()),
+            "start_places_xy_m: each place needs [x, y]",
+        )
         problem = check_response_table(self.throttle_response)
         require(problem is None, f"throttle_response: {problem}")
         parts = self.color.split(",")
@@ -263,12 +274,37 @@ class RecordingConfig:
 
 
 @dataclass(frozen=True)
+class GameConfig:
+    """What the game menu offers. The player's choices are saved in config/player.yaml."""
+
+    weather_choices: list[str]  # CARLA weather presets offered in Settings
+    vehicles_max: int
+    cyclists_max: int
+    walkers_max: int
+    vehicles_step: int
+    walkers_step: int
+    smooth_vehicles: int  # measured to keep 30 fps on Town12 (menu warns above)
+    smooth_cyclists: int
+    smooth_walkers: int
+
+    def validate(self) -> None:
+        require(len(self.weather_choices) >= 1, "weather_choices: list at least one preset")
+        require(self.vehicles_step >= 1 and self.walkers_step >= 1, "steps must be >= 1")
+        for name in ("vehicles", "cyclists", "walkers"):
+            require(
+                0 <= getattr(self, f"smooth_{name}") <= getattr(self, f"{name}_max"),
+                f"smooth_{name}: must be 0..{name}_max",
+            )
+
+
+@dataclass(frozen=True)
 class SessionConfig:
     carla: CarlaConfig
     display: DisplayConfig
     controls: ControlsConfig
     ego: EgoConfig
     traffic: TrafficConfig
+    game: GameConfig
     session: PhasesConfig
     schedule: ScheduleConfig
     recording: RecordingConfig
@@ -306,6 +342,69 @@ def load_config(config_dir: Path | None = None) -> AppConfig:
         if not isinstance(params, dict):
             raise ConfigError(f"{events_path.name}: {name}: expected a mapping of parameters")
     return AppConfig(session=session, events=events_raw)
+
+
+PLAYER_FILE = "player.yaml"
+
+
+@dataclass(frozen=True)
+class PlayerSettings:
+    """The player's game-menu choices, saved between runs in config/player.yaml (not in
+    git). They override the matching values of session.yaml."""
+
+    start_place: str
+    weather: str
+    vehicles: int
+    cyclists: int
+    walkers: int
+
+    @classmethod
+    def defaults(cls, cfg: AppConfig) -> PlayerSettings:
+        s = cfg.session
+        return cls(
+            start_place=s.ego.start_place,
+            weather=s.carla.weather,
+            vehicles=s.traffic.vehicles,
+            cyclists=s.traffic.cyclists,
+            walkers=s.traffic.walkers,
+        )
+
+    def apply(self, cfg: AppConfig) -> AppConfig:
+        """cfg with these choices in place (validated like session.yaml)."""
+        s = cfg.session
+        session = dataclasses.replace(
+            s,
+            ego=dataclasses.replace(s.ego, start_place=self.start_place),
+            carla=dataclasses.replace(s.carla, weather=self.weather),
+            traffic=dataclasses.replace(
+                s.traffic, vehicles=self.vehicles, cyclists=self.cyclists, walkers=self.walkers
+            ),
+        )
+        session.ego.validate()
+        session.traffic.validate()
+        return dataclasses.replace(cfg, session=session)
+
+
+def load_player(cfg: AppConfig, config_dir: Path | None = None) -> PlayerSettings:
+    """Saved choices, falling back to session.yaml for anything missing.
+    Raises ConfigError if the file is broken or holds an impossible choice."""
+    path = Path(config_dir or DEFAULT_CONFIG_DIR) / PLAYER_FILE
+    merged = dataclasses.asdict(PlayerSettings.defaults(cfg))
+    if path.exists():
+        saved = _read_yaml(path)
+        merged.update({k: v for k, v in saved.items() if k in merged})
+    try:
+        player = from_dict(PlayerSettings, merged)
+        player.apply(cfg)
+    except ConfigError as exc:
+        raise ConfigError(f"{PLAYER_FILE}: {exc}") from None
+    return player
+
+
+def save_player(player: PlayerSettings, config_dir: Path | None = None) -> None:
+    path = Path(config_dir or DEFAULT_CONFIG_DIR) / PLAYER_FILE
+    text = "# Game-menu choices (written by the game; delete to go back to session.yaml)\n"
+    path.write_text(text + yaml.safe_dump(dataclasses.asdict(player)), encoding="utf-8")
 
 
 def set_yaml_values(text: str, section: str, values: dict[str, Any]) -> str:
