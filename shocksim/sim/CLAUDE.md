@@ -21,6 +21,21 @@ same PR, so no session has to rediscover it. Facts only, with the date measured.
 - `controller.ai.walker.stop()` raises "not attached to walker" if its walker is gone; when
   clearing, just destroy (controllers first, then walkers).
 - The car's interior steering wheel does not animate from Python (owner accepted).
+- Town12 (2026-12-11): 5161 of 10422 vehicle spawn points are inside junctions; cars placed
+  there block the junction. Use `traffic.road_spawn_points()` (junction-free).
+- Pedestrian navmesh on big maps is streamed around the SPECTATOR (+-1 km), not the whole map;
+  the spectator idles at (0, 0). `EgoVehicle.bring_spectator()` parks it on the car (start and
+  every bubble round). `get_random_location_from_navigation()` costs ~17 ms async, ~9.5 ms
+  sync: never call it many times in one frame (`NavPool` samples one every 0.5 s).
+- Moving a pedestrian off the navmesh (e.g. onto a sidewalk waypoint) leaves the AI unable to
+  steer; such people fall over or lie flat. Only move them onto navmesh points, 1 m above.
+- A walker `controller.start()` after `stop()` can be dropped; verify by displacement (velocity
+  reads ~0 while walking) and re-issue once (TrafficBubble does this).
+- Weather resets on map load; the Town12 default is 75% cloud (grey). `carla.weather` preset
+  is applied after every load (`connection.apply_weather`).
+- RGB camera `post_process_profile` has no presets in 1.0 (empty string only).
+- Brakes (lincoln.mkz, 60->0 km/h, full brake): 1500 Nm 12.8 m (1.08 g), 2500 Nm 8.2 m
+  (1.64 g), 4000 Nm 7.1 m (1.82 g). Above ~1.2 g feels unrealistic; tune the pedal curve.
 - Ambulance, fire truck and police car blueprints are excluded from traffic (kept for events).
 
 ## Timing and threading (most bugs will be here)
