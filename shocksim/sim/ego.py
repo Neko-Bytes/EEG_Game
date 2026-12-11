@@ -134,12 +134,14 @@ class EgoVehicle:
         camera = DriverCamera(sensor, display.width_px, display.height_px)
         return cls(vehicle, camera, ego.throttle_response)
 
-    def apply_control(self, steer: float, throttle: float, brake: float) -> None:
+    def apply_control(
+        self, steer: float, throttle: float, brake: float, reverse: bool = False
+    ) -> None:
         import carla
 
         carla_throttle = invert_response(self.throttle_response, throttle)
         self.vehicle.apply_control(
-            carla.VehicleControl(throttle=carla_throttle, steer=steer, brake=brake)
+            carla.VehicleControl(throttle=carla_throttle, steer=steer, brake=brake, reverse=reverse)
         )
 
     def bring_spectator(self) -> None:

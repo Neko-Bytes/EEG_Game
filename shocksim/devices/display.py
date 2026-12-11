@@ -12,6 +12,7 @@ from ..config import DisplayConfig  # noqa: E402
 
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
+AMBER = (255, 190, 60)
 
 
 def photodiode_rect(cfg: DisplayConfig) -> tuple[int, int, int, int]:
@@ -46,7 +47,14 @@ class Display:
         pygame.mouse.set_visible(False)
         self._font = pygame.font.SysFont("arial", 36, bold=True)
 
-    def draw(self, bgra: bytes | None, speed_kmh: float, photodiode_on: bool) -> None:
+    def draw(
+        self,
+        bgra: bytes | None,
+        speed_kmh: float,
+        photodiode_on: bool,
+        gear: str = "",
+        hint: str = "",
+    ) -> None:
         """bgra: the camera image as raw BGRA bytes at the display size (see sim/ego.py)."""
         screen = self._screen
         assert screen is not None, "open() first"
@@ -56,14 +64,14 @@ class Display:
             size = (self.cfg.width_px, self.cfg.height_px)
             screen.blit(pygame.image.frombuffer(bgra, size, "BGRA"), (0, 0))
         if self.cfg.show_speed and self._font is not None:
-            text = self._font.render(f"{speed_kmh:3.0f} km/h", True, WHITE)
-            screen.blit(
-                text,
-                (
-                    self.cfg.width_px // 2 - text.get_width() // 2,
-                    self.cfg.height_px - text.get_height() - 20,
-                ),
-            )
+            label = f"{gear}   {speed_kmh:3.0f} km/h" if gear else f"{speed_kmh:3.0f} km/h"
+            text = self._font.render(label, True, WHITE)
+            bottom = self.cfg.height_px - text.get_height() - 20
+            screen.blit(text, (self.cfg.width_px // 2 - text.get_width() // 2, bottom))
+            if hint:
+                note = self._font.render(hint, True, AMBER)
+                y = bottom - note.get_height() - 10
+                screen.blit(note, (self.cfg.width_px // 2 - note.get_width() // 2, y))
         if self.cfg.photodiode_enabled:
             screen.fill(WHITE if photodiode_on else BLACK, self._pd_rect)
         pygame.display.flip()

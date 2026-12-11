@@ -68,7 +68,8 @@ class DisplayConfig:
     photodiode_enabled: bool
     photodiode_size_px: int
     photodiode_corner: Literal["top_left", "top_right", "bottom_left", "bottom_right"]
-    show_speed: bool
+    show_speed: bool  # speed and gear at the bottom of the screen
+    hint_s: float  # how long a short hint stays on screen
 
     def validate(self) -> None:
         require(self.width_px >= 640 and self.height_px >= 480, "display must be at least 640x480")
@@ -96,6 +97,11 @@ class ControlsConfig:
     throttle_gamma: float
     brake_gamma: float
     pedal_deadzone: float  # share of pedal travel at the top that counts as released
+    # full brake is reached at this share of the calibrated pedal travel (the G923 brake
+    # gets very stiff near the end; sim racers set "brake max" 70-90%)
+    brake_full_at: float
+    shift_up_button: int  # G923 right paddle: R -> N -> D
+    shift_down_button: int  # G923 left paddle: D -> N -> R
     steer_deadzone: float
     keyboard_steer_rate_per_s: float
 
@@ -114,6 +120,8 @@ class ControlsConfig:
         for name in ("throttle_gamma", "brake_gamma"):
             require(0.2 <= getattr(self, name) <= 5, f"{name}: must be 0.2-5 (1 = linear)")
         require(180 <= self.wheel_range_deg <= 1080, "wheel_range_deg: must be 180-1080")
+        require(0.3 <= self.brake_full_at <= 1.0, "brake_full_at: must be 0.3-1.0")
+        require(self.shift_up_button != self.shift_down_button, "shift buttons must differ")
         require(0 <= self.steer_deadzone < 0.5, "steer_deadzone: must be 0-0.5")
         require(self.keyboard_steer_rate_per_s > 0, "keyboard_steer_rate_per_s: must be positive")
 
@@ -133,6 +141,8 @@ class EgoConfig:
     max_steer_angle_deg: float  # front road-wheel angle at full lock (real cars ~30-40)
     steer_reduction_at_speed: bool  # false = same steering at every speed (1:1 with the wheel)
     max_brake_torque_nm: float  # per wheel at full brake
+    start_gear: Literal["R", "N", "D"]
+    max_shift_speed_kmh: float  # the paddles change gear only below this speed
     # measured [CARLA throttle, share of full acceleration] rows; inverted so the pedal
     # gives proportional acceleration (core/response.py)
     throttle_response: list[list[float]]
@@ -436,6 +446,8 @@ class PlayerSettings:
     cyclists: int
     walkers: int
     standing_people: int
+    brake_strength_pct: int  # full brake at 100 - (this) ... see brake_full_at()
+    device: Literal["g923", "keyboard"]
 
     @classmethod
     def defaults(cls, cfg: AppConfig, map_key: str | None = None) -> PlayerSettings:
@@ -450,6 +462,8 @@ class PlayerSettings:
             cyclists=s.traffic.cyclists,
             walkers=s.traffic.walkers,
             standing_people=s.traffic.standing_people,
+            brake_strength_pct=brake_strength_pct(s.controls.brake_full_at),
+            device=s.controls.device,
         )
 
     def apply(self, cfg: AppConfig) -> AppConfig:
@@ -460,6 +474,11 @@ class PlayerSettings:
             s,
             ego=dataclasses.replace(s.ego, start_place=self.start_place),
             carla=dataclasses.replace(s.carla, weather=self.weather),
+            controls=dataclasses.replace(
+                s.controls,
+                brake_full_at=brake_full_at(self.brake_strength_pct),
+                device=self.device,
+            ),
             traffic=dataclasses.replace(
                 s.traffic,
                 vehicles=self.vehicles,
@@ -470,7 +489,18 @@ class PlayerSettings:
         )
         session.ego.validate()
         session.traffic.validate()
+        session.controls.validate()
         return dataclasses.replace(cfg, session=session)
+
+
+# The menu's "brake strength" 0-100%: 0 = full brake only with the pedal fully down (the
+# calibrated emergency press), 100 = full brake at 30% of the travel.
+def brake_full_at(strength_pct: int) -> float:
+    return round(1.0 - 0.7 * min(100, max(0, strength_pct)) / 100.0, 3)
+
+
+def brake_strength_pct(full_at: float) -> int:
+    return round((1.0 - full_at) / 0.7 * 100.0)
 
 
 def load_player(cfg: AppConfig, config_dir: Path | None = None) -> PlayerSettings:

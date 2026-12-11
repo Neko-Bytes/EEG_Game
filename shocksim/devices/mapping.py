@@ -18,6 +18,7 @@ class ControlInput:
     steer: float = 0.0
     throttle: float = 0.0
     brake: float = 0.0
+    shift: int = 0  # paddle this frame: +1 up (towards D), -1 down (towards R), 0 none
 
 
 def clamp(x: float, lo: float, hi: float) -> float:
@@ -57,6 +58,11 @@ def steer_fraction(raw: float, center: float, left: float, right: float) -> floa
     return -clamp((raw - center) / span, 0.0, 1.0) if span else 0.0
 
 
+def brake_reach(fraction: float, full_at: float) -> float:
+    """Full brake already at `full_at` of the pedal travel, proportional before it."""
+    return clamp(fraction / full_at, 0.0, 1.0)
+
+
 def pedal_curve(fraction: float, gamma: float) -> float:
     """Shape pedal travel 0..1. gamma 1 = linear; below 1 = more effect early in the travel."""
     return clamp(fraction, 0.0, 1.0) ** gamma
@@ -82,7 +88,9 @@ def wheel_input(get_axis: Callable[[int], float], c: ControlsConfig) -> ControlI
     return ControlInput(
         steer=apply_deadzone(steer, c.steer_deadzone),
         throttle=pedal_curve(apply_deadzone(throttle, c.pedal_deadzone), c.throttle_gamma),
-        brake=pedal_curve(apply_deadzone(brake, c.pedal_deadzone), c.brake_gamma),
+        brake=pedal_curve(
+            brake_reach(apply_deadzone(brake, c.pedal_deadzone), c.brake_full_at), c.brake_gamma
+        ),
     )
 
 

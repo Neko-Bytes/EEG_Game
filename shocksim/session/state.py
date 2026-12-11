@@ -18,6 +18,9 @@ class DriveState:
     control: ControlInput = field(default_factory=ControlInput)
     image: bytes | None = None  # driver camera, raw BGRA bytes (see sim/ego.py)
     speed_kmh: float = 0.0
+    gear: str = "D"  # R / N / D, written by VehicleControlSystem
+    hint: str = ""  # a short message on screen (e.g. "Slow down to change gear")
+    hint_until_s: float = 0.0
     carla_frame: int = 0
     photodiode_on: bool = False
 

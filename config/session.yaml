@@ -30,7 +30,8 @@ display:
   photodiode_enabled: true
   photodiode_size_px: 60
   photodiode_corner: bottom_right   # top_left | top_right | bottom_left | bottom_right
-  show_speed: true
+  show_speed: true          # speed and gear (R / N / D) at the bottom of the screen
+  hint_s: 2.0               # e.g. "Slow down to change gear"
 
 controls:
   device: g923             # g923 | keyboard
@@ -49,6 +50,10 @@ controls:
   brake_pressed_value: -0.7969   # raw value at an emergency-stop press (full brake)
   throttle_gamma: 1.0            # shape of pedal -> share of acceleration; 1 = proportional
   pedal_deadzone: 0.02           # first 2% of pedal travel does nothing (a resting foot)
+  brake_full_at: 0.72            # full brake at 72% of the travel (the pedal gets very stiff
+                                 # towards the end; owner: "I have to press really hard")
+  shift_up_button: 4             # G923 paddles (check with tools/wheel_test.py)
+  shift_down_button: 5
   brake_gamma: 1.0               # linear: CARLA's brake is proportional (10% 0.17 g .. 100% 1.28 g),
                                  # so deceleration follows the pedal (0.5 felt on/off, 2026-12-11)
   steer_deadzone: 0.0
@@ -70,6 +75,8 @@ ego:
   # 1800 Nm (~1.25 g) = a sporty car; the pedal curve (brake_gamma) sets how fast it bites.
   # CARLA's default 1000 Nm gave only 0.72 g and felt weak (owner test 2026-12-07).
   max_brake_torque_nm: 1800.0
+  start_gear: D                  # R | N | D; the paddles change it
+  max_shift_speed_kmh: 5.0
   # CARLA's engine answers the throttle very unevenly (below 20%: nothing; 50%: 22% of full
   # acceleration). Measured on vehicle.lincoln.mkz, Town12, 2026-12-11 (logs/throttle_probe.py,
   # mean of standstill and 40 km/h): [throttle, share of full acceleration]. The car inverts

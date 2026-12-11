@@ -106,3 +106,24 @@ def test_pedals_read_released_until_they_first_move():
     raw[c.throttle_axis] = 0.0
     assert axis(c.throttle_axis) == 0.0  # once moved, 0.0 is half pressed
     assert axis(c.brake_axis) == c.brake_released_value
+
+
+def test_brake_reaches_full_before_the_stiff_end_of_the_pedal():
+    from shocksim.config import brake_full_at, brake_strength_pct
+    from shocksim.devices.mapping import brake_reach
+
+    assert brake_reach(0.36, 0.72) == pytest.approx(0.5)
+    assert brake_reach(0.72, 0.72) == 1.0 and brake_reach(0.95, 0.72) == 1.0
+    assert brake_full_at(0) == 1.0 and brake_full_at(100) == pytest.approx(0.3)
+    for pct in (0, 25, 40, 100):
+        assert brake_strength_pct(brake_full_at(pct)) == pct
+    c = replace(
+        load_config().session.controls,
+        brake_released_value=1.0,
+        brake_pressed_value=-1.0,
+        brake_gamma=1.0,
+        pedal_deadzone=0.0,
+        brake_full_at=0.5,
+    )
+    half_travel = {c.brake_axis: 0.0, c.throttle_axis: c.throttle_released_value}
+    assert wheel_input(lambda i: half_travel.get(i, 0.0), c).brake == pytest.approx(1.0)

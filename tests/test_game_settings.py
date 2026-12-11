@@ -5,7 +5,7 @@ GAME = GameConfig(
     "Town12", ["ClearNoon", "WetNoon"], ["WetNoon"], 40, 10, 60, 40, 2, 5, 10, 2, 20, 10
 )
 MODEL = SettingsModel(GAME, ["city", "highway"])
-START = PlayerSettings("Town12", "city", "ClearNoon", 10, 2, 20, 10)
+START = PlayerSettings("Town12", "city", "ClearNoon", 10, 2, 20, 10, 40, "g923")
 
 
 def test_rows_mark_recommended_and_warn_above_smooth():
@@ -32,5 +32,5 @@ def test_lists_wrap_and_counts_stop_at_their_limits():
 
 
 def test_an_unknown_weather_moves_to_a_listed_one():
-    odd = PlayerSettings("Town12", "city", "HardRainNight", 10, 2, 20, 10)
+    odd = PlayerSettings("Town12", "city", "HardRainNight", 10, 2, 20, 10, 40, "g923")
     assert MODEL.change(odd, 1, +1).weather == "ClearNoon"

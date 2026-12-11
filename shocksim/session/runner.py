@@ -14,6 +14,7 @@ from ..core.context import LoopContext
 from ..core.frame_profile import FrameProfile
 from ..core.frame_stats import summarize
 from ..core.game_settings import SettingsModel
+from ..core.gears import GearBox
 from ..core.sinks import ConsoleSink, MultiSink
 from ..devices.controls import make_input_device
 from ..devices.display import Display
@@ -97,7 +98,10 @@ def run_free_drive(
         # Autopilot still reads the keyboard so Esc works and the window stays responsive;
         # only the controls are not sent to the car.
         controls = replace(s.controls, device="keyboard") if autopilot else s.controls
-        control: list[BaseSystem] = [] if autopilot else [VehicleControlSystem(ego, state)]
+        gears = GearBox(s.ego.start_gear, s.ego.max_shift_speed_kmh)
+        control: list[BaseSystem] = (
+            [] if autopilot else [VehicleControlSystem(ego, state, gears, s.display.hint_s)]
+        )
         systems: list[BaseSystem] = [
             DisplaySystem(Display(s.display, "shocksim - free drive"), state, photodiode),
             stats,

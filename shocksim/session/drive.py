@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import time
 
+from ..core.gears import GearBox, drive_command
 from ..devices.controls import InputDevice
 from ..devices.display import Display
 from ..sim.ego import EgoVehicle
@@ -46,15 +47,31 @@ class InputSystem(BaseSystem):
 
 
 class VehicleControlSystem(BaseSystem):
+    """Driver input -> the car, through the R/N/D gearbox (paddles only below
+    max_shift_speed_kmh; a refused shift shows a hint for hint_s)."""
+
     name = "vehicle_control"
 
-    def __init__(self, ego: EgoVehicle, state: DriveState) -> None:
+    def __init__(self, ego: EgoVehicle, state: DriveState, gears: GearBox, hint_s: float) -> None:
         self.ego = ego
         self.state = state
+        self.gears = gears
+        self.hint_s = hint_s
+        state.gear = gears.gear
 
     def tick(self, ctx: LoopContext) -> None:
-        c = self.state.control
-        self.ego.apply_control(c.steer, c.throttle, c.brake)
+        s = self.state
+        c = s.control
+        if c.shift:
+            before = self.gears.gear
+            if self.gears.shift(c.shift, s.speed_kmh):
+                log.info("gear %s -> %s", before, self.gears.gear)
+            elif s.speed_kmh > self.gears.max_shift_speed_kmh:
+                s.hint = "Slow down to change gear"
+                s.hint_until_s = ctx.clock.sim_time_s + self.hint_s
+        s.gear = self.gears.gear
+        cmd = drive_command(s.gear, c.throttle, c.brake)
+        self.ego.apply_control(c.steer, cmd.throttle, cmd.brake, cmd.reverse)
 
     def teardown(self, ctx: LoopContext) -> None:
         try:
@@ -158,7 +175,8 @@ class DisplaySystem(BaseSystem):
 
     def tick(self, ctx: LoopContext) -> None:
         s = self.state
-        self.display.draw(s.image, s.speed_kmh, s.photodiode_on)
+        hint = s.hint if ctx.clock.sim_time_s < s.hint_until_s else ""
+        self.display.draw(s.image, s.speed_kmh, s.photodiode_on, s.gear, hint)
         self.photodiode.frame_shown()
 
     def teardown(self, ctx: LoopContext) -> None:

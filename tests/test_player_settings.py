@@ -28,7 +28,7 @@ def test_without_a_file_the_defaults_come_from_session_yaml(config_dir: Path) ->
 
 def test_saved_choices_round_trip_and_apply(config_dir: Path) -> None:
     cfg = load_config(config_dir)
-    chosen = PlayerSettings("Town12", "highway", "ClearSunset", 6, 1, 10, 4)
+    chosen = PlayerSettings("Town12", "highway", "ClearSunset", 6, 1, 10, 4, 60, "keyboard")
     save_player(chosen, config_dir)
     assert load_player(cfg, config_dir) == chosen
     applied = chosen.apply(cfg).session

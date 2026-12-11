@@ -1,7 +1,7 @@
 """Driver input from the Logitech G923 or the keyboard (for testing without the wheel).
 
-Both devices offer the same two things: poll() -> ControlInput, and quit_requested
-(Esc key or closing the window).
+Both devices offer the same things: poll() -> ControlInput (incl. a gear shift from
+the paddles or Q/E), pause_requested (Esc) and quit_requested (closing the window).
 """
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Protocol
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
@@ -31,16 +32,33 @@ class InputDevice(Protocol):
     def close(self) -> None: ...
 
 
-def _handle_window_events(device: InputDevice) -> None:
+def _handle_window_events(device: InputDevice, cfg: ControlsConfig) -> int:
+    """Window, Esc and gear-shift events. Returns this frame's shift (+1, -1 or 0):
+    paddles on the wheel, E (up) / Q (down) on the keyboard."""
+    shift = 0
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             device.quit_requested = True
-        elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-            device.pause_requested = True
+        elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                device.pause_requested = True
+            elif event.key == pygame.K_e:
+                shift = 1
+            elif event.key == pygame.K_q:
+                shift = -1
+        elif event.type == pygame.JOYBUTTONDOWN:
+            if event.button == cfg.shift_up_button:
+                shift = 1
+            elif event.button == cfg.shift_down_button:
+                shift = -1
+            else:
+                log.debug("wheel button %d pressed (not used)", event.button)
+    return shift
 
 
 class KeyboardControls:
-    """W/Up = throttle, S/Down = brake, A/D or Left/Right = steer, Esc = pause."""
+    """W/Up = throttle, S/Down = brake, A/D or Left/Right = steer, E/Q = gear up/down,
+    Esc = pause."""
 
     def __init__(self, cfg: ControlsConfig) -> None:
         self.cfg = cfg
@@ -52,7 +70,7 @@ class KeyboardControls:
         pygame.init()
 
     def poll(self, dt_s: float) -> ControlInput:
-        _handle_window_events(self)
+        shift = _handle_window_events(self, self.cfg)
         keys = pygame.key.get_pressed()
         left = keys[pygame.K_a] or keys[pygame.K_LEFT]
         right = keys[pygame.K_d] or keys[pygame.K_RIGHT]
@@ -60,7 +78,7 @@ class KeyboardControls:
         self._steer = step_towards(self._steer, target, self.cfg.keyboard_steer_rate_per_s * dt_s)
         throttle = 1.0 if (keys[pygame.K_w] or keys[pygame.K_UP]) else 0.0
         brake = 1.0 if (keys[pygame.K_s] or keys[pygame.K_DOWN]) else 0.0
-        return ControlInput(steer=self._steer, throttle=throttle, brake=brake)
+        return ControlInput(steer=self._steer, throttle=throttle, brake=brake, shift=shift)
 
     def close(self) -> None:
         pass
@@ -96,9 +114,9 @@ class WheelControls:
         self._axis = UntouchedPedals(chosen.get_axis, self.cfg)
 
     def poll(self, dt_s: float) -> ControlInput:
-        _handle_window_events(self)
+        shift = _handle_window_events(self, self.cfg)
         assert self._joystick is not None, "open() first"
-        return wheel_input(self._axis, self.cfg)
+        return replace(wheel_input(self._axis, self.cfg), shift=shift)
 
     def close(self) -> None:
         if self._joystick is not None:
