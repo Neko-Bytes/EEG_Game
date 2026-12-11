@@ -32,6 +32,7 @@ class DemoEvent(ShockEvent[DemoParams]):
         return ctx.clock.frame >= self.params.trigger_frame
 
     def on_update(self, ctx):
+        assert self.onset_frame is not None
         return ctx.clock.frame - self.onset_frame >= self.params.duration_frames
 
     def onset_info(self, ctx):

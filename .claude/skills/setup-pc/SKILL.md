@@ -29,17 +29,19 @@ an RTX 50-series GPU). If it is older, tell the owner; do not update drivers you
 In the repo folder:
 1. `py -3.12 -m venv .venv` (skip if `.venv` exists and runs Python 3.12).
 2. `.venv\Scripts\python -m pip install --upgrade pip`
-3. `.venv\Scripts\python -m pip install -r requirements.txt pytest ruff`
-4. `.venv\Scripts\python -m pytest -q` must pass.
+3. `.venv\Scripts\python -m pip install -r requirements.txt -e .[dev]` (dev pins the ruff version CI uses)
+4. `git config core.hooksPath .githooks` (pre-commit runs the checks)
+5. `.venv\Scripts\python tools\check.py` must print all ok.
 Use `.venv\Scripts\python` for every later Python command.
 
 ## 3. GitHub login
-`gh auth status`. If not logged in, run `gh auth login --hostname github.com --git-protocol https --web`
-and tell the owner: "A browser window opens; enter the code shown here and approve."
-Then `gh auth setup-git`.
+`gh auth status`. If not logged in, ask the owner to type
+`! gh auth login --hostname github.com --git-protocol ssh --web` (git pushes use SSH on this PC;
+the browser login is interactive, so the owner runs it) and approve the code in the browser.
 
 ## 4. CARLA
-1. Find CARLA: default `C:\CARLA`. If it is not there, ask the owner where they unzipped it.
+1. Find CARLA: check `CARLA_ROOT` and the path under Hardware in `docs/PROJECT_CONTEXT.md`.
+   If neither exists, ask the owner where they unzipped it.
    If CARLA is not downloaded at all, use the carla plugin's `download-carla` skill if available,
    otherwise give the owner the link https://github.com/carla-simulator/carla/releases (CARLA 1.0
    Windows package + AdditionalMaps) and wait.
@@ -71,5 +73,5 @@ plugin does not work on Windows, note it in the work log and carry on without it
 
 ## 7. Finish
 Run the end-session skill: branch `setup-pc-results` (if config changed), work log entry with
-every version installed, CARLA path, check_setup results, axis numbers and frame rate; open a PR.
+every version installed, CARLA path, check_setup results, axis numbers and frame rate; commit, push, merge into main.
 Give the owner a 5-line plain-language summary.

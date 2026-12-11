@@ -4,6 +4,33 @@ Newest first. Every work session adds an entry: date, branch/PR, what changed, w
 tested on the work PC and the result, problems left open. Keep entries short and factual so
 anyone (or any AI session) can see what happened and revert a change if needed.
 
+## 2026-12-11 · branch no-pr-workflow (merged to main)
+- Owner's choice: no pull requests. Claude commits on a work branch, pushes, and merges into
+  `main` itself with `--no-ff` once checks pass and the owner has tried it. Updated CLAUDE.md,
+  PROJECT_CONTEXT, ROADMAP, the next/end-session/start-session/setup-pc skills and reviewer.
+- `tools/status.py` no longer needs `gh` (no PR list). Merged `claude-setup` into main; deleted
+  the old `EEG-software` and `claude-setup` branches on GitHub. Tested: check.py all ok.
+
+## 2026-12-11 · branch claude-setup (Claude setup review on the PC)
+- `tools/status.py`: one-call session snapshot (git, stale branches, PRs, venv, CARLA, newest
+  log, missing WORKLOG entry). `tools/check.py`: format + lint + tests, one line when green;
+  CI runs the same script with ruff pinned (0.17.6) in pyproject `dev`.
+- Hooks: `.claude/hooks/session_start.py` points `python` at `.venv` (plain `python` on this PC
+  is 3.15); `.claude/hooks/after_edit.py` formats edited .py files and reports lint at once;
+  `.githooks/pre-commit` blocks failing commits (`git config core.hooksPath .githooks`, set).
+- Removed the `checker` subagent (a cold subagent cost more than the one-line script).
+  `log-analyst` only for long logs; `reviewer` reads diff hunks, not whole files.
+- Skills: start-session uses status.py; next/end-session use check.py; setup-pc fixed
+  (SSH login, CARLA path from PROJECT_CONTEXT, dev deps, git hooks).
+- Type checking: pyright 1.1.414 (pinned) in check.py, CI and the edit hook; fixed its 12 errors
+  (None checks, one dataclass check, test typing). No behaviour change.
+- Context trimming and tools not added (RTK, Caveman, Ponytail, pyright-lsp): see
+  docs/SETUP_CLAUDE_CODE.md. The settings for it are pasted by the owner.
+- Not applied (Claude may not edit its own settings): hooks block for `.claude/settings.json`;
+  the owner adds it. Tested: hook scripts run from another folder; check.py all ok.
+- Found earlier today: the m2a-traffic branch had no WORKLOG entry; drive on 2026-12-11 ran
+  26.7-28 fps for 40 s while driving, and Ctrl+C loses the frame-timing summary (fix in m2a).
+
 ## 2026-12-07 · branch claude-workflow (cloud Claude session)
 - Claude Code on the PC is now the lead; the owner no longer reports back to the cloud Claude.
 - Added `docs/ROADMAP.md`: M2-M6 steps, "Done when" checks, defaults for open questions.

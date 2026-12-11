@@ -1,0 +1,12 @@
+#!/bin/sh
+# Blocks a commit when format, lint or tests fail. Turn on once per clone:
+#   git config core.hooksPath .githooks
+# Skips when only docs/config files changed (no .py staged).
+git diff --cached --name-only | grep -q '\.py$' || exit 0
+PY=".venv/Scripts/python.exe"
+[ -x "$PY" ] || PY=".venv/bin/python"
+[ -x "$PY" ] || PY="python"
+"$PY" tools/check.py --no-fix || {
+  echo "Commit blocked: fix the checks above (python tools/check.py formats for you)."
+  exit 1
+}
