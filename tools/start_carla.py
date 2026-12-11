@@ -23,7 +23,9 @@ from shocksim.config import load_config  # noqa: E402
 READY_TIMEOUT_S = 180.0
 POLL_EVERY_S = 3.0
 STOP_WAIT_S = 3.0
-FROZEN_CHECK_S = 20.0  # a CARLA process that does not answer this long is restarted
+# A CARLA process that does not answer this long is restarted. As long as the start-up
+# wait: CARLA does not answer while it loads a big map (Town12 ~70 s).
+FROZEN_CHECK_S = READY_TIMEOUT_S
 SERVER_IMAGE = "CarlaUnreal-Win64-Shipping.exe"
 
 

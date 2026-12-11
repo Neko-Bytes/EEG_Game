@@ -135,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     except RuntimeError as exc:
         if not _carla_gone(exc):
             raise
-        logging.getLogger(__name__).error("CARLA stopped answering: %s", exc)
+        logging.getLogger(__name__).error("CARLA stopped answering: %s", exc, exc_info=True)
         print(
             "\nCARLA stopped responding (it probably crashed). Start Drive.bat again:"
             " it restarts CARLA.",
@@ -147,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
 def _carla_gone(exc: BaseException) -> bool:
     """True for the errors CARLA's client raises when the server has died or hangs."""
     text = str(exc).lower()
-    return "time-out" in text or "timeout" in text or "refused" in text
+    return "waiting for the simulator" in text or "actively refused" in text
 
 
 if __name__ == "__main__":

@@ -151,6 +151,8 @@ class TrafficConfig:
     walker_cross_factor: float  # share of pedestrians that cross roads (0-1)
     walker_speed_min_mps: float
     walker_speed_max_mps: float
+    walker_walking_min_m: float  # a moved person must cover this by the next round
+    walker_restarts: int  # extra start() tries for a moved person that does not walk
     walker_move_height_m: float  # drop height when the bubble moves a person
     walker_spawn_height_m: float  # spawn above the pavement; at ground level spawns collide
     walker_settle_frames: int  # world steps between creating walker AIs and starting them

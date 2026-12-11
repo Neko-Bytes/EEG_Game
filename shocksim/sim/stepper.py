@@ -19,7 +19,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 log = logging.getLogger(__name__)
 
 # An action applied in loop frame k (wheel input, an event) is simulated in step k and
-# its picture is shown in loop frame k + 1.
+# its picture is collected in loop frame k + 1 and drawn at the start of frame k + 2.
 PIPELINE_DELAY_FRAMES = 1
 
 

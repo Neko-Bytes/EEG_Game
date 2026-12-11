@@ -29,8 +29,6 @@ from .connection import CarlaHandles
 log = logging.getLogger(__name__)
 
 BICYCLE = "bicycle"
-WALKING_M = 1.0  # a moved pedestrian that covered less than this by the next round is stuck
-WALKER_RESTARTS = 1  # extra start() attempts for a moved pedestrian that does not walk
 
 
 @dataclass(frozen=True)
@@ -308,7 +306,12 @@ class CityTraffic:
         walker_bps = sorted(library.filter("walker.pedestrian.*"), key=lambda b: b.id)
         controller_bp = library.find("controller.ai.walker")
 
-        locations = near_navigation_points(world, view, ring, cfg.walkers, cfg.walker_search_draws)
+        # never the whole map: the navmesh only exists near the streamed area (sim/CLAUDE.md)
+        max_m = min(ring.max_m or cfg.walker_recycle_max_m, cfg.walker_recycle_max_m)
+        people_ring = SpotRing(ring.min_m, max_m, ring.hidden_half_angle_deg)
+        locations = near_navigation_points(
+            world, view, people_ring, cfg.walkers, cfg.walker_search_draws
+        )
         if len(locations) < cfg.walkers:
             log.warning(
                 "only %d pavement spots found for %d pedestrians", len(locations), cfg.walkers
@@ -377,7 +380,7 @@ class TrafficBubble:
         self._controller_of = dict(zip(traffic.walkers, traffic.controllers, strict=True))
         self.moved_by_kind: dict[str, int] = {"car": 0, "person": 0}
         self.moves_per_actor: dict[int, int] = {}
-        # moved people are checked one round later: walking (moved >= WALKING_M) or not;
+        # moved people are checked one round later: walking (moved >= walker_walking_min_m) or not;
         # a start() can be dropped silently (CARLA skill spawn-walkers), so retry once
         self._check_people: dict[int, tuple[tuple[float, float], int]] = {}
         self.people_walking = 0
@@ -413,13 +416,15 @@ class TrafficBubble:
         )
         for actor_i, spot_i in moves:
             self._move_car(cars[actor_i], self._road_spots[spot_i])
+            cars_xy[actor_i] = self._road_xy[spot_i]
         budget = cfg.recycle_max_per_round - len(moves)
         far = sorted(
             (i for i, p in enumerate(people_xy) if view.distance(p) > cfg.walker_recycle_far_m),
             key=lambda i: -view.distance(people_xy[i]),
         )
         for i in far[:budget]:
-            spot = self._nav.take(view, self._walker_ring, people_xy, cfg.recycle_clearance_m)
+            taken = people_xy + cars_xy  # clear of everyone, incl. cars moved this round
+            spot = self._nav.take(view, self._walker_ring, taken, cfg.recycle_clearance_m)
             if spot is None:
                 break
             self._move_person(people[i], spot)
@@ -433,9 +438,9 @@ class TrafficBubble:
             if walker_id not in now:
                 continue  # removed by CARLA (e.g. hit by a car)
             walker, p = now[walker_id]
-            if math.hypot(p[0] - start[0], p[1] - start[1]) >= WALKING_M:
+            if math.hypot(p[0] - start[0], p[1] - start[1]) >= self._cfg.walker_walking_min_m:
                 self.people_walking += 1
-            elif retries < WALKER_RESTARTS:
+            elif retries < self._cfg.walker_restarts:
                 self._send_walking(walker)
                 self._check_people[walker_id] = (p, retries + 1)
             else:
