@@ -59,7 +59,10 @@ def _drive(args: argparse.Namespace) -> int:
     from .session.runner import run_free_drive  # needs carla + pygame, so imported here
 
     run_free_drive(
-        cfg, duration_s=args.minutes * 60 if args.minutes else None, traffic=not args.no_traffic
+        cfg,
+        duration_s=args.minutes * 60 if args.minutes else None,
+        traffic=not args.no_traffic,
+        autopilot=args.autopilot,
     )
     return 0
 
@@ -102,6 +105,9 @@ def main(argv: list[str] | None = None) -> int:
     p_drive.add_argument("--windowed", action="store_true", help="window instead of full screen")
     p_drive.add_argument("--minutes", type=float, default=None, help="stop after this long")
     p_drive.add_argument("--no-traffic", action="store_true", help="empty city (no cars, people)")
+    p_drive.add_argument(
+        "--autopilot", action="store_true", help="the car drives itself (performance tests)"
+    )
     p_drive.set_defaults(func=_drive)
 
     p_run = sub.add_parser("run", parents=[common], help="run a session")

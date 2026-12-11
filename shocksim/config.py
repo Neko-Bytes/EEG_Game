@@ -30,12 +30,14 @@ class CarlaConfig:
     traffic_manager_port: int
     server_quality: Literal["Low", "Medium", "High", "Epic"]  # used by tools/start_carla.py
     smooth_threshold_fps: float  # run log reports the share of frames at this rate or faster
+    stall_warn_s: float  # a frame whose work takes longer is logged at once
 
     def validate(self) -> None:
         require(0 < self.port < 65536, "port: must be 1-65535")
         require(self.timeout_s > 0, "timeout_s: must be positive")
         require(0.005 <= self.fixed_delta_s <= 0.1, "fixed_delta_s: must be 0.005-0.1 (10-200 Hz)")
         require(self.smooth_threshold_fps > 0, "smooth_threshold_fps: must be positive")
+        require(self.stall_warn_s > 0, "stall_warn_s: must be positive")
 
     @property
     def target_fps(self) -> float:

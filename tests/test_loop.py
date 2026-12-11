@@ -62,3 +62,16 @@ def test_teardown_runs_after_error(ctx):
 def test_unique_names(ctx):
     with pytest.raises(ValueError):
         MainLoop([Recorder("a", []), Recorder("a", [])], ctx)
+
+
+def test_profile_times_each_system(ctx):
+    from shocksim.core.frame_profile import FrameProfile
+
+    ticks = iter([0.0, 0.01, 0.01, 0.05] * 2)  # a: 10 ms, b: 40 ms per frame
+    profile = FrameProfile(slow_frame_s=0.0345, stall_s=1.0)
+    loop = MainLoop(
+        [Recorder("a", []), Recorder("b", [])], ctx, profile=profile, clock=lambda: next(ticks)
+    )
+    loop.run(max_frames=2)
+    assert profile.frames == 2
+    assert profile.blame == {"b": 2}

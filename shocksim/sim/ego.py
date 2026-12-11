@@ -121,5 +121,9 @@ class EgoVehicle:
             carla.VehicleControl(throttle=throttle, steer=steer, brake=brake)
         )
 
+    def set_autopilot(self, traffic_manager: Any) -> None:
+        """Test mode: the Traffic Manager drives the ego car (long unattended runs)."""
+        self.vehicle.set_autopilot(True, traffic_manager.get_port())
+
     def speed_kmh(self) -> float:
         return speed_kmh(self.vehicle.get_velocity())

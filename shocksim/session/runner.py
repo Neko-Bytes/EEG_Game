@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 
 from ..config import AppConfig
 from ..core import markers
 from ..core.clock import SimClock
 from ..core.context import LoopContext
+from ..core.frame_profile import FrameProfile
 from ..core.frame_stats import summarize
 from ..core.sinks import ConsoleSink, MultiSink
 from ..devices.controls import make_input_device
@@ -26,12 +28,22 @@ from .drive import (
 )
 from .loop import FramePacer, MainLoop
 from .state import DriveState, PhotodiodeSink
+from .systems import BaseSystem
 
 log = logging.getLogger(__name__)
 
 
-def run_free_drive(cfg: AppConfig, duration_s: float | None = None, traffic: bool = True) -> str:
-    """Drive the map with traffic (M2) and no events. Esc to stop."""
+def run_free_drive(
+    cfg: AppConfig,
+    duration_s: float | None = None,
+    traffic: bool = True,
+    autopilot: bool = False,
+) -> str:
+    """Drive the map with traffic (M2) and no events. Esc to stop.
+
+    autopilot: the car drives itself (for unattended performance tests); the wheel and
+    pedals are not read.
+    """
     s = cfg.session
     state = DriveState()
     # An event in loop frame k is simulated in CARLA step k, whose picture is collected
@@ -47,26 +59,35 @@ def run_free_drive(cfg: AppConfig, duration_s: float | None = None, traffic: boo
         if traffic:
             CityTraffic.spawn(sim, s.traffic, ego.vehicle)
         stepper = PipelinedStepper(sim.tick)
+        if autopilot:
+            ego.set_autopilot(sim.traffic_manager)
+            log.info("autopilot: the car drives itself; wheel and pedals are ignored")
         # Display first: right after the pacer's wait, so pictures appear at an even
         # rhythm (drawing at the end of the frame made them uneven: 78% of frames
-        # within 1/29 s, measured 2026-12-07).
-        systems = [
+        # within 1/29 s, measured 2026-12-07). Controls go between wait and step.
+        # Autopilot still reads the keyboard so Esc works and the window stays responsive;
+        # only the controls are not sent to the car.
+        controls = replace(s.controls, device="keyboard") if autopilot else s.controls
+        control: list[BaseSystem] = [] if autopilot else [VehicleControlSystem(ego, state)]
+        systems: list[BaseSystem] = [
             DisplaySystem(Display(s.display, "shocksim - free drive"), state, photodiode),
             stats,
-            InputSystem(make_input_device(s.controls), state),
+            InputSystem(make_input_device(controls), state),
             WorldWaitSystem(stepper, ego, state),
-            VehicleControlSystem(ego, state),
+            *control,
             WorldStepSystem(stepper, ego, state),
         ]
         pacer = FramePacer(s.carla.fixed_delta_s)
+        profile = FrameProfile(1.0 / s.carla.smooth_threshold_fps, s.carla.stall_warn_s)
         ctx.emit(markers.FREE_DRIVE_START)
         try:
-            reason = MainLoop(systems, ctx, pacer).run(duration_s=duration_s)
+            reason = MainLoop(systems, ctx, pacer, profile).run(duration_s=duration_s)
         finally:
             # In finally, so Ctrl+C and crashes still leave the timing numbers in the log.
             ctx.emit(markers.FREE_DRIVE_END, reason=ctx.stop_reason or "unknown")
             sinks.close()
             _log_summary(ctx, pacer, stats, s.carla.smooth_threshold_fps)
+            log.info("loop profile: %s", profile.line())
     return reason
 
 

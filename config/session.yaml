@@ -11,6 +11,7 @@ carla:
   traffic_manager_port: 8000
   server_quality: High     # Low | Medium | High | Epic; tools/start_carla.py starts CARLA with it
   smooth_threshold_fps: 29.0  # goal: 99% of frames at this rate or faster (run log reports it)
+  stall_warn_s: 1.0        # a frame taking longer is logged at once with the slow part
 
 display:
   width_px: 1920
