@@ -16,6 +16,7 @@ from ..core.frame_stats import summarize
 from ..core.gears import GearBox
 from ..core.launcher_model import LauncherModel
 from ..core.sinks import ConsoleSink, MultiSink
+from ..devices.audio import Audio
 from ..devices.controls import make_input_device
 from ..devices.display import Display
 from ..devices.launcher import START, Launcher
@@ -28,6 +29,7 @@ from .drive import (
     DisplaySystem,
     FrameStatsSystem,
     InputSystem,
+    SoundSystem,
     TrafficKeeperSystem,
     VehicleControlSystem,
     WorldStepSystem,
@@ -119,6 +121,7 @@ def run_free_drive(
             WorldWaitSystem(stepper, ego, state),
             *keep,
             *control,
+            SoundSystem(Audio(s.sound), state),
             WorldStepSystem(stepper, ego, state),
         ]
         pacer = FramePacer(s.carla.fixed_delta_s)

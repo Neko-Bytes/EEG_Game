@@ -60,8 +60,12 @@ class GameMenu:
         shade.fill((0, 0, 0, 150))
         frozen.blit(shade, (0, 0))
         mouse = pygame.mouse.get_visible()
+        if pygame.mixer.get_init():
+            pygame.mixer.pause()  # the drive's sounds stop while paused
         choice = self._choose("Paused", ["Resume", "Back to launcher", "Quit"], "", frozen)
         pygame.mouse.set_visible(mouse)
+        if pygame.mixer.get_init():
+            pygame.mixer.unpause()
         return {ESC: RESUME, 0: RESUME, 1: TO_MENU}.get(choice, QUIT)
 
     def while_loading(self, work: Callable[[], T], text: str) -> T:

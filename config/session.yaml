@@ -50,6 +50,29 @@ mirrors:
       {x_m: 0.4, y_m: -1.05, z_m: 1.05, yaw_deg: -164.0, pitch_deg: -4.0, fov_deg: 42.0,
        screen_px: [0, 626, 294, 156], corner_px: 30}
 
+sound:
+  # Synthesised at start (devices/audio.py), no sound files. Volumes 0-100 (the launcher
+  # changes them). The engine follows a simulated automatic gearbox (sound only).
+  enabled: true
+  master_pct: 80
+  engine_pct: 70
+  road_pct: 60               # road rumble and wind
+  tyres_pct: 70
+  ambience_pct: 45
+  sample_rate_hz: 44100
+  engine_layers_rpm: [850, 1600, 2500, 3500, 4600, 5800]
+  idle_rpm: 850
+  redline_rpm: 6000
+  gear_top_kmh: [20, 40, 65, 95, 130]   # 6 gears; above the last the 6th stays in
+  upshift_rpm: 1700
+  engine_idle_level: 0.35
+  road_full_kmh: 100
+  wind_full_kmh: 140
+  screech_brake_from: 0.75   # hard braking ...
+  screech_min_kmh: 25        # ... above this speed
+  screech_side_mps2: 5.5     # fast cornering (0.56 g) starts to screech
+  screech_side_full_mps2: 8.0
+
 controls:
   device: g923             # g923 | keyboard
   # Run `python tools/calibrate_wheel.py` to measure and write the values below.

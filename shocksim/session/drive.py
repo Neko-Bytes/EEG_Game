@@ -10,9 +10,12 @@ pacer's wait, so pictures appear at an even rhythm.
 from __future__ import annotations
 
 import logging
+import math
 import time
 
 from ..core.gears import GearBox, drive_command
+from ..core.sound_mix import CarSound, mix
+from ..devices.audio import Audio
 from ..devices.controls import InputDevice
 from ..devices.display import Display
 from ..sim.ego import EgoVehicle
@@ -116,6 +119,28 @@ class TrafficKeeperSystem(BaseSystem):
         log.info("traffic keeper: %s", self.keeper.summary())
 
 
+class SoundSystem(BaseSystem):
+    """Engine, road, wind, tyres and ambience follow the car (core/sound_mix.py)."""
+
+    name = "sound"
+
+    def __init__(self, audio: Audio, state: DriveState) -> None:
+        self.audio = audio
+        self.state = state
+
+    def setup(self, ctx: LoopContext) -> None:
+        self.audio.open()
+
+    def tick(self, ctx: LoopContext) -> None:
+        s = self.state
+        side = s.speed_kmh / 3.6 * math.radians(s.yaw_rate_dps)
+        car = CarSound(s.speed_kmh, s.control.throttle, s.control.brake, s.gear, side)
+        self.audio.set(*mix(car, self.audio.cfg))
+
+    def teardown(self, ctx: LoopContext) -> None:
+        self.audio.close()
+
+
 class WorldWaitSystem(BaseSystem):
     """First half of the pipelined world step: wait until CARLA has finished the step
     started last frame, so controls and events below act on a settled world."""
@@ -132,6 +157,7 @@ class WorldWaitSystem(BaseSystem):
         if frame is not None:
             self.state.carla_frame = frame
             self.state.speed_kmh = self.ego.speed_kmh()
+            self.state.yaw_rate_dps = self.ego.yaw_rate_dps()
 
 
 class WorldStepSystem(BaseSystem):

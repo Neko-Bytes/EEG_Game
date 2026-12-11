@@ -156,6 +156,37 @@ class LauncherModel:
                 ],
             ),
             (
+                "Sound",
+                [
+                    Slider("sound_master_pct", "All sound", 0, 100, 5, "0 = silent."),
+                    Slider("sound_engine_pct", "Engine", 0, 100, 5, "Rises with speed and pedal."),
+                    Slider(
+                        "sound_road_pct",
+                        "Road and wind",
+                        0,
+                        100,
+                        5,
+                        "Tyre rumble on the road and wind, louder the faster you go.",
+                    ),
+                    Slider(
+                        "sound_tyres_pct",
+                        "Tyre screech",
+                        0,
+                        100,
+                        5,
+                        "On hard braking and fast cornering.",
+                    ),
+                    Slider(
+                        "sound_ambience_pct",
+                        "City ambience",
+                        0,
+                        100,
+                        5,
+                        "Distant traffic hum of the city.",
+                    ),
+                ],
+            ),
+            (
                 "Screen",
                 [
                     Toggle(

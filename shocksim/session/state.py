@@ -19,6 +19,7 @@ class DriveState:
     image: bytes | None = None  # driver camera, raw BGRA bytes (see sim/ego.py)
     mirrors: dict[str, bytes | None] = field(default_factory=dict)  # mirror name -> picture
     speed_kmh: float = 0.0
+    yaw_rate_dps: float = 0.0  # how fast the car turns (for tyre sounds)
     gear: str = "D"  # R / N / D, written by VehicleControlSystem
     hint: str = ""  # a short message on screen (e.g. "Slow down to change gear")
     hint_until_s: float = 0.0

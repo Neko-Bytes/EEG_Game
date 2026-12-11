@@ -389,10 +389,47 @@ class MirrorsConfig:
 
 
 @dataclass(frozen=True)
+class SoundConfig:
+    """Engine, road and wind, tyre screech and city ambience, made by devices/audio.py
+    (synthesised, no sound files) and mixed by core/sound_mix.py. Volumes 0-100."""
+
+    enabled: bool
+    master_pct: int
+    engine_pct: int
+    road_pct: int  # road rumble and wind
+    tyres_pct: int
+    ambience_pct: int
+    sample_rate_hz: int
+    engine_layers_rpm: list[float]  # one engine loop per rpm; neighbours are crossfaded
+    idle_rpm: float
+    redline_rpm: float
+    gear_top_kmh: list[float]  # the automatic gearbox's shift-up speeds (engine sound only)
+    upshift_rpm: float  # rpm just after a shift up
+    engine_idle_level: float  # engine loudness at idle without throttle (0-1)
+    road_full_kmh: float  # road rumble at full volume from this speed
+    wind_full_kmh: float  # wind at full volume from this speed (grows with speed squared)
+    screech_brake_from: float  # brake pedal share where tyres start to screech
+    screech_min_kmh: float  # no screech below this speed
+    screech_side_mps2: float  # cornering force where tyres start to screech
+    screech_side_full_mps2: float
+
+    def validate(self) -> None:
+        for name in ("master_pct", "engine_pct", "road_pct", "tyres_pct", "ambience_pct"):
+            require(0 <= getattr(self, name) <= 100, f"{name}: must be 0-100")
+        layers = self.engine_layers_rpm
+        require(len(layers) >= 2 and layers == sorted(layers), "engine_layers_rpm: >= 2, rising")
+        require(0 < self.idle_rpm < self.upshift_rpm < self.redline_rpm, "rpm order wrong")
+        require(self.gear_top_kmh == sorted(self.gear_top_kmh), "gear_top_kmh: rising")
+        require(0 < self.screech_brake_from < 1, "screech_brake_from: must be 0-1")
+        require(self.screech_side_mps2 < self.screech_side_full_mps2, "screech_side_*: order")
+
+
+@dataclass(frozen=True)
 class SessionConfig:
     carla: CarlaConfig
     display: DisplayConfig
     mirrors: MirrorsConfig
+    sound: SoundConfig
     controls: ControlsConfig
     ego: EgoConfig
     traffic: TrafficConfig
@@ -489,6 +526,11 @@ class PlayerSettings:
     device: Literal["g923", "keyboard"]
     fullscreen: bool
     show_speed: bool
+    sound_master_pct: int
+    sound_engine_pct: int
+    sound_road_pct: int
+    sound_tyres_pct: int
+    sound_ambience_pct: int
 
     @classmethod
     def defaults(cls, cfg: AppConfig, map_key: str | None = None) -> PlayerSettings:
@@ -507,6 +549,11 @@ class PlayerSettings:
             device=s.controls.device,
             fullscreen=s.display.fullscreen,
             show_speed=s.display.show_speed,
+            sound_master_pct=s.sound.master_pct,
+            sound_engine_pct=s.sound.engine_pct,
+            sound_road_pct=s.sound.road_pct,
+            sound_tyres_pct=s.sound.tyres_pct,
+            sound_ambience_pct=s.sound.ambience_pct,
         )
 
     def apply(self, cfg: AppConfig) -> AppConfig:
@@ -519,6 +566,14 @@ class PlayerSettings:
             carla=dataclasses.replace(s.carla, weather=self.weather),
             display=dataclasses.replace(
                 s.display, fullscreen=self.fullscreen, show_speed=self.show_speed
+            ),
+            sound=dataclasses.replace(
+                s.sound,
+                master_pct=self.sound_master_pct,
+                engine_pct=self.sound_engine_pct,
+                road_pct=self.sound_road_pct,
+                tyres_pct=self.sound_tyres_pct,
+                ambience_pct=self.sound_ambience_pct,
             ),
             controls=dataclasses.replace(
                 s.controls,
@@ -536,6 +591,7 @@ class PlayerSettings:
         session.ego.validate()
         session.traffic.validate()
         session.controls.validate()
+        session.sound.validate()
         return dataclasses.replace(cfg, session=session)
 
 

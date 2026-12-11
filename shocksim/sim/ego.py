@@ -217,3 +217,6 @@ class EgoVehicle:
 
     def speed_kmh(self) -> float:
         return speed_kmh(self.vehicle.get_velocity())
+
+    def yaw_rate_dps(self) -> float:
+        return self.vehicle.get_angular_velocity().z
