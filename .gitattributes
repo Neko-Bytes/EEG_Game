@@ -5,3 +5,4 @@
 *.png binary
 *.wav binary
 *.ogg binary
+*.reg text eol=crlf

@@ -25,6 +25,7 @@ class CarlaConfig:
     host: str
     port: int
     timeout_s: float
+    cleanup_timeout_s: float  # used while tidying up after a drive
     map: str
     fixed_delta_s: float
     traffic_manager_port: int

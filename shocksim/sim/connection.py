@@ -113,6 +113,7 @@ def carla_session(cfg: CarlaConfig) -> Iterator[CarlaHandles]:
             world.tick()
         yield CarlaHandles(client, world, traffic_manager, actors)
     finally:
+        client.set_timeout(cfg.cleanup_timeout_s)  # a dead server must not hang the exit
         try:
             actors.destroy_all()
         except Exception:

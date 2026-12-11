@@ -1,0 +1,10 @@
+Windows Registry Editor Version 5.00
+
+; Gives the graphics card 10 s (Windows default: 2 s) before Windows resets the driver.
+; Big CARLA maps can keep the GPU busy for ~1.7 s while loading new areas, which caused a
+; "GPUCrash" on 2026-12-11. Double-click, accept the prompt, restart the PC.
+; Undo: double-click gpu_timeout_undo.reg and restart.
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GraphicsDrivers]
+"TdrDelay"=dword:0000000a
+"TdrDdiDelay"=dword:0000000a

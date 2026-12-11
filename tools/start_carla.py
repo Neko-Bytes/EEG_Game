@@ -22,6 +22,7 @@ from shocksim.config import load_config  # noqa: E402
 
 READY_TIMEOUT_S = 180.0
 POLL_EVERY_S = 3.0
+STOP_WAIT_S = 3.0
 
 
 def server_command(root: Path, quality: str, port: int) -> list[str]:
@@ -45,26 +46,38 @@ def wait_ready(host: str, port: int, timeout_s: float) -> str | None:
     return None
 
 
+def stop_server() -> None:
+    """Close CARLA (both the launcher and the game process) and give Windows a moment."""
+    for image in ("CarlaUnreal-Win64-Shipping.exe", "CarlaUnreal.exe"):
+        subprocess.run(["taskkill", "/IM", image, "/F"], capture_output=True, check=False)
+    time.sleep(STOP_WAIT_S)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").strip().split("\n")[0])
     parser.add_argument("--root", default=os.environ.get("CARLA_ROOT"), help="CARLA folder")
+    parser.add_argument("--quality", choices=["Low", "Medium", "High", "Epic"], help="override")
+    parser.add_argument("--restart", action="store_true", help="stop a running CARLA first")
     args = parser.parse_args()
     if not args.root:
         print("Set CARLA_ROOT or pass --root with the CARLA folder.")
         return 1
     c = load_config().session.carla
+    quality = args.quality or c.server_quality
+    if args.restart:
+        stop_server()
     running = wait_ready(c.host, c.port, POLL_EVERY_S)
     if running is not None:
         print(f"CARLA is already running (map {running}).")
         return 0
-    cmd = server_command(Path(args.root), c.server_quality, c.port)
+    cmd = server_command(Path(args.root), quality, c.port)
     print("starting:", " ".join(cmd))
     subprocess.Popen(cmd, creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
     world = wait_ready(c.host, c.port, READY_TIMEOUT_S)
     if world is None:
         print(f"CARLA did not answer within {READY_TIMEOUT_S:.0f} s.")
         return 1
-    print(f"CARLA ready ({c.server_quality} quality, map {world}).")
+    print(f"CARLA ready ({quality} quality, map {world}).")
     return 0
 
 

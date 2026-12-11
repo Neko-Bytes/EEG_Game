@@ -5,6 +5,7 @@ carla:
   host: localhost          # use the work PC's IP address when running from the laptop
   port: 2000
   timeout_s: 20.0
+  cleanup_timeout_s: 5.0   # shorter wait when tidying up, so a crashed server does not hang the exit
   map: Town10HD            # matched against the server's map list (e.g. Town10HD_Opt)
   fixed_delta_s: 0.0333333 # one simulation step = one frame at 30 Hz (60 is too much for the
                           # RTX 5060 Ti at 1080p; measured 2026-12-07)
