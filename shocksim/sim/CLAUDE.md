@@ -41,6 +41,15 @@ same PR, so no session has to rediscover it. Facts only, with the date measured.
   still unexplained. Profiling a slow run: the loop profile line in the log names the part
   (world_step = waiting for CARLA's camera picture = render-bound).
 - Town12 / Town15 with traffic: ~21 fps, CPU-bound (Medium quality same). Not usable.
+- Town12 (2026-12-11, `tools/bench_drive.py`, autopilot, High): empty map: sim 2.7 ms, render
+  21 ms, 89% of frames at 29+, but 1.5-1.7 s stalls when new map tiles stream in. 32 cars +
+  5 bikes + 60 walkers (hybrid physics 70 m): sim 32 ms -> 17 fps. Cars + bikes only: sim 23 ms
+  -> 21 fps. Hybrid physics does not save enough. Traffic costs CPU, not GPU.
+- Town12 GPU crash (2026-12-11 16:13): CARLA died with CrashType GPUCrash (NVIDIA Aftermath dump
+  in %LOCALAPPDATA%/CarlaUnreal/Saved/Crashes) right after 1.5 s streaming stalls; likely
+  Windows TDR (GPU reset after 2 s). Client side sees "time-out while waiting for the simulator".
+- In sync mode a hung/crashed server blocks `world.tick()` for `timeout_s`; the pygame window
+  shows "not responding" meanwhile. CARLA writes no log in Shipping; crashes go to Saved/Crashes.
 - Sequential tick: 45 ms per frame; pipelined: 26 ms.
 
 ## How to test without the owner
