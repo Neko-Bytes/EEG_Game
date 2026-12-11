@@ -5,17 +5,25 @@ carla:
   host: localhost          # use the work PC's IP address when running from the laptop
   port: 2000
   timeout_s: 20.0
-  map: Town10HD            # matched against the server's map list (e.g. Town10HD_Opt)
+  weather: ClearNoon       # a CARLA preset (ClearNoon, ClearSunset, CloudyNoon, ...); the map default is grey
+  streaming_settle_frames: 60  # world steps after placing the car, so its area streams in
+  map_load_timeout_s: 240.0 # loading Town12 takes ~70 s
+  cleanup_timeout_s: 5.0   # shorter wait when tidying up, so a crashed server does not hang the exit
+  map: Town12              # big map (10 x 10 km); Town10HD_Opt is the small city (decided 2026-12-11)
   fixed_delta_s: 0.0333333 # one simulation step = one frame at 30 Hz (60 is too much for the
                           # RTX 5060 Ti at 1080p; measured 2026-12-07)
   traffic_manager_port: 8000
   server_quality: High     # Low | Medium | High | Epic; tools/start_carla.py starts CARLA with it
+  smooth_threshold_fps: 29.0  # goal: 99% of frames at this rate or faster (run log reports it)
+  stall_warn_s: 1.0        # a frame taking longer is logged at once with the slow part
 
 display:
   width_px: 1920
   height_px: 1080
   fullscreen: true
   fov_deg: 90.0
+  dlss_enabled: true        # NVIDIA DLSS in the CARLA camera: renders smaller, upscales on the GPU (8.6 vs 16 ms, 2026-12-11)
+  dlss_screen_pct: 67.0     # render size in % of the display size when DLSS is on
   photodiode_enabled: true
   photodiode_size_px: 60
   photodiode_corner: bottom_right   # top_left | top_right | bottom_left | bottom_right
@@ -37,7 +45,7 @@ controls:
   brake_released_value: 1.0
   brake_pressed_value: -0.7969   # raw value at an emergency-stop press (full brake)
   throttle_gamma: 1.0            # 1 = linear; below 1 = stronger early in the pedal travel
-  brake_gamma: 0.7               # half pedal = ~60% brake; owner found linear too weak
+  brake_gamma: 0.5               # half pedal = ~71% brake (2026-12-11: owner wanted more bite; 0.7 felt weak)
   steer_deadzone: 0.0
   keyboard_steer_rate_per_s: 2.5   # how fast A/D steering moves (full lock per 0.4 s)
 
@@ -54,14 +62,51 @@ ego:
   # steering ratio is 12.5:1, like a real sedan. CARLA's default is 70 deg (6.4:1, twitchy).
   max_steer_angle_deg: 36.0
   steer_reduction_at_speed: false   # true = CARLA's default (up to 30% less steering at speed)
-  # Brakes: 1500 Nm per wheel = ~1.0 g at full brake (50->0 km/h in ~9 m), like a modern car.
+  # Brakes: measured 60->0 km/h: 1500 Nm 12.8 m (1.08 g), 2500 Nm 8.2 m (1.64 g, unrealistic).
+  # 1800 Nm (~1.25 g) = a sporty car; the pedal curve (brake_gamma) sets how fast it bites.
   # CARLA's default 1000 Nm gave only 0.72 g and felt weak (owner test 2026-12-07).
-  max_brake_torque_nm: 1500.0
+  max_brake_torque_nm: 1800.0
 
 traffic:
-  vehicles: 40
-  walkers: 60
-  seed: 1
+  vehicles: 10                 # Town12: more traffic costs CPU time and drops below 30 fps (2026-12-11)
+  cyclists: 2
+  walkers: 20
+  seed: 1                      # same seed = same cars, bikes and people in the same places
+  vehicle_types: [car, van, truck, bus, motorcycle]
+  exclude_vehicles: [ambulance, firetruck, dodgecop]   # kept for events (ambulance in M5)
+  min_spawn_distance_m: 30.0   # no traffic appears right next to the driver's car
+  max_spawn_distance_m: 400.0  # traffic starts around the driver (big map)
+  speed_difference_pct: 10.0   # cars drive 10% below the speed limit (negative = faster)
+  follow_distance_m: 2.5       # gap cars keep to the car in front when stopped
+  cyclist_speed_difference_pct: 60.0   # bikes at 40% of the speed limit (~20 km/h in town)
+  cyclist_lane_offset_m: 0.6   # bikes ride towards the right edge of the lane
+  hybrid_physics_radius_m: 70.0 # cars further than this skip full physics (saves CPU)
+  walker_cross_factor: 0.0     # no random road crossing: traffic does not stop reliably for
+                               # people mid-road and hit people fall flat (crossings come from events)
+  walker_speed_min_mps: 1.0
+  walker_speed_max_mps: 1.6
+  walker_spawn_height_m: 2.0   # CARLA rejects spawns at pavement height (collision)
+  walker_walking_min_m: 1.0    # a moved person that walked less by the next round is stuck
+  walker_restarts: 1           # start() can be dropped silently (CARLA skill), so retry once
+  walker_move_height_m: 1.0    # moving a person: lowest drop CARLA accepts (2 m drops can tip them over)
+  walker_settle_frames: 5
+  walker_search_draws: 2000   # start-up search for pavement spots (~10 ms per draw)
+  # Traffic bubble for big maps: cars, bikes and people left far behind are moved to free
+  # spots around the driver, so the city stays alive wherever you drive. 0 = off.
+  recycle_far_m: 400.0         # well beyond recycle_max_m, or cars driving away bounce back
+  recycle_min_m: 120.0         # out of sight: never closer than this
+  recycle_max_m: 250.0
+  recycle_clearance_m: 15.0
+  recycle_every_s: 2.0
+  recycle_max_per_round: 3
+  # People may only be moved onto the pedestrian navmesh, which CARLA streams in around the
+  # driver (~1 km) and hands out one point at a time (~10 ms each), so points are collected
+  # while driving. Off the navmesh the walker AI cannot steer and people fall over.
+  walker_recycle_far_m: 500.0
+  walker_recycle_max_m: 450.0
+  walker_pool_capacity: 200
+  nav_sample_every_s: 0.5      # 0.2 cost 1.8 ms per frame on average (98.6% smooth)
+  view_margin_deg: 25.0        # nothing appears within half the camera FOV + this of the heading
 
 session:
   baseline_eyes_closed_s: 120

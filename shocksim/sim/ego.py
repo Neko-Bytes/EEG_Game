@@ -102,6 +102,10 @@ class EgoVehicle:
         cam_bp.set_attribute("image_size_x", str(display.width_px))
         cam_bp.set_attribute("image_size_y", str(display.height_px))
         cam_bp.set_attribute("fov", str(display.fov_deg))
+        if display.dlss_enabled:
+            cam_bp.set_attribute("enable_dlss", "true")
+            cam_bp.set_attribute("dlss_screen_percentage", str(display.dlss_screen_pct))
+            log.info("camera: DLSS on, rendering at %.0f%%", display.dlss_screen_pct)
         cam_tf = carla.Transform(
             carla.Location(x=ego.camera_x_m, y=ego.camera_y_m, z=ego.camera_z_m),
             carla.Rotation(pitch=ego.camera_pitch_deg),
@@ -120,6 +124,16 @@ class EgoVehicle:
         self.vehicle.apply_control(
             carla.VehicleControl(throttle=throttle, steer=steer, brake=brake)
         )
+
+    def bring_spectator(self) -> None:
+        """Park CARLA's spectator on this car. Big maps stream in the world and the
+        pedestrian navmesh around the spectator (~1 km); it idles at (0, 0) otherwise,
+        far from the driver and keeping a second area loaded (Town12, 2026-12-11)."""
+        self.vehicle.get_world().get_spectator().set_transform(self.vehicle.get_transform())
+
+    def set_autopilot(self, traffic_manager: Any) -> None:
+        """Test mode: the Traffic Manager drives the ego car (long unattended runs)."""
+        self.vehicle.set_autopilot(True, traffic_manager.get_port())
 
     def speed_kmh(self) -> float:
         return speed_kmh(self.vehicle.get_velocity())

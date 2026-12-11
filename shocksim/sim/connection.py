@@ -65,21 +65,56 @@ def connect(cfg: CarlaConfig) -> Any:
     return client
 
 
-def load_map(client: Any, wanted: str) -> Any:
+def load_map(client: Any, wanted: str, load_timeout_s: float, normal_timeout_s: float) -> Any:
     """Load the map unless it is already loaded (loading takes a while)."""
     world = client.get_world()
     target = resolve_map_name(wanted, list(client.get_available_maps()))
     current = world.get_map().name
     if current.rsplit("/", 1)[-1] != target.rsplit("/", 1)[-1]:
         log.info("loading map %s (was %s)", target, current)
-        world = client.load_world(target)
+        client.set_timeout(load_timeout_s)
+        try:
+            world = client.load_world(target)
+        finally:
+            client.set_timeout(normal_timeout_s)
     return world
+
+
+# Actor kinds a drive spawns. The CARLA server on this PC is ours alone, so any of these
+# found at the start are leftovers from a run that was killed before its cleanup.
+LEFTOVER_PATTERNS = ("sensor.*", "controller.ai.walker", "walker.*", "vehicle.*")
+
+
+def clear_leftovers(client: Any, world: Any) -> int:
+    """Destroy cars, people and sensors left behind by a killed run. Needs one tick
+    beforehand: in sync mode the actor list is empty until the world has stepped."""
+    import carla
+
+    found = world.get_actors()
+    ids = [a.id for pattern in LEFTOVER_PATTERNS for a in found.filter(pattern)]
+    if ids:
+        client.apply_batch_sync([carla.command.DestroyActor(i) for i in ids], True)
+        log.warning("removed %d actor(s) left over from an earlier run that was killed", len(ids))
+    return len(ids)
+
+
+def apply_weather(world: Any, preset: str) -> None:
+    """Set a named weather preset. Weather resets when a map loads, so call it after."""
+    import carla
+
+    weather = getattr(carla.WeatherParameters, preset, None)
+    if not isinstance(weather, carla.WeatherParameters):
+        names = sorted(n for n in dir(carla.WeatherParameters) if n[:1].isupper())
+        raise ValueError(f"carla.weather {preset!r} is not a CARLA preset; choose from {names}")
+    world.set_weather(weather)
+    log.info("weather: %s", preset)
 
 
 @contextmanager
 def carla_session(cfg: CarlaConfig) -> Iterator[CarlaHandles]:
     client = connect(cfg)
-    world = load_map(client, cfg.map)
+    world = load_map(client, cfg.map, cfg.map_load_timeout_s, cfg.timeout_s)
+    apply_weather(world, cfg.weather)
     original_settings = world.get_settings()
     traffic_manager = client.get_trafficmanager(cfg.traffic_manager_port)
     actors = ActorRegistry(client)
@@ -91,8 +126,11 @@ def carla_session(cfg: CarlaConfig) -> Iterator[CarlaHandles]:
         world.apply_settings(settings)
         traffic_manager.set_synchronous_mode(True)
         world.tick()  # apply settings before anything spawns
+        if clear_leftovers(client, world):
+            world.tick()
         yield CarlaHandles(client, world, traffic_manager, actors)
     finally:
+        client.set_timeout(cfg.cleanup_timeout_s)  # a dead server must not hang the exit
         try:
             actors.destroy_all()
         except Exception:

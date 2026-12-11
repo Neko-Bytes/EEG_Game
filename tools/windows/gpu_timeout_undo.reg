@@ -1,0 +1,7 @@
+Windows Registry Editor Version 5.00
+
+; Undo gpu_timeout_10s.reg: back to the Windows default (2 s). Restart the PC afterwards.
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GraphicsDrivers]
+"TdrDelay"=-
+"TdrDdiDelay"=-

@@ -13,7 +13,29 @@ same PR, so no session has to rediscover it. Facts only, with the date measured.
 - Walkers: spawning at pavement height collides; spawn `traffic.walker_spawn_height_m` above
   and let them settle a few frames. Pedestrians hit by cars may be removed by CARLA itself, so
   cleanup must tolerate actors that are already gone.
+- In sync mode `world.get_actors()` is EMPTY until the world has ticked once after connecting
+  (2026-12-11). Tick first, then list actors.
+- A run killed before cleanup (window closed while frozen, process stopped) leaves all its
+  actors in the server; the next drive then has double traffic, cars frozen at spawn points in
+  junctions and a lower frame rate. `carla_session` now removes them at start (2026-12-11).
+- `controller.ai.walker.stop()` raises "not attached to walker" if its walker is gone; when
+  clearing, just destroy (controllers first, then walkers).
 - The car's interior steering wheel does not animate from Python (owner accepted).
+- Town12 (2026-12-11): 5161 of 10422 vehicle spawn points are inside junctions; cars placed
+  there block the junction. Use `traffic.road_spawn_points()` (junction-free).
+- Pedestrian navmesh on big maps is streamed around the SPECTATOR (+-1 km), not the whole map;
+  the spectator idles at (0, 0). `EgoVehicle.bring_spectator()` parks it on the car (start and
+  every bubble round). `get_random_location_from_navigation()` costs ~17 ms async, ~9.5 ms
+  sync: never call it many times in one frame (`NavPool` samples one every 0.5 s).
+- Moving a pedestrian off the navmesh (e.g. onto a sidewalk waypoint) leaves the AI unable to
+  steer; such people fall over or lie flat. Only move them onto navmesh points, 1 m above.
+- A walker `controller.start()` after `stop()` can be dropped; verify by displacement (velocity
+  reads ~0 while walking) and re-issue once (TrafficBubble does this).
+- Weather resets on map load; the Town12 default is 75% cloud (grey). `carla.weather` preset
+  is applied after every load (`connection.apply_weather`).
+- RGB camera `post_process_profile` has no presets in 1.0 (empty string only).
+- Brakes (lincoln.mkz, 60->0 km/h, full brake): 1500 Nm 12.8 m (1.08 g), 2500 Nm 8.2 m
+  (1.64 g), 4000 Nm 7.1 m (1.82 g). Above ~1.2 g feels unrealistic; tune the pedal curve.
 - Ambulance, fire truck and police car blueprints are excluded from traffic (kept for events).
 
 ## Timing and threading (most bugs will be here)
@@ -29,8 +51,20 @@ same PR, so no session has to rediscover it. Facts only, with the date measured.
 
 ## Performance (measured 2026-12-07, RTX 5060 Ti, 1080p, High)
 - Town10HD with 40 vehicles, 6 bikes, 60 walkers: 30 fps, 99.6% of frames at 29+ fps in
-  timed runs. A real drive on 2026-12-11 dipped to 26.7-28 fps for 40 s (to investigate).
+  timed runs. Autopilot runs on 2026-12-11 after 15:46 had leftover actors (up to double
+  traffic), so their 61-90% are not valid. The owner's 14:34 drive dip (26.7-28 fps) is
+  still unexplained. Profiling a slow run: the loop profile line in the log names the part
+  (world_step = waiting for CARLA's camera picture = render-bound).
 - Town12 / Town15 with traffic: ~21 fps, CPU-bound (Medium quality same). Not usable.
+- Town12 (2026-12-11, `tools/bench_drive.py`, autopilot, High): empty map: sim 2.7 ms, render
+  21 ms, 89% of frames at 29+, but 1.5-1.7 s stalls when new map tiles stream in. 32 cars +
+  5 bikes + 60 walkers (hybrid physics 70 m): sim 32 ms -> 17 fps. Cars + bikes only: sim 23 ms
+  -> 21 fps. Hybrid physics does not save enough. Traffic costs CPU, not GPU.
+- Town12 GPU crash (2026-12-11 16:13): CARLA died with CrashType GPUCrash (NVIDIA Aftermath dump
+  in %LOCALAPPDATA%/CarlaUnreal/Saved/Crashes) right after 1.5 s streaming stalls; likely
+  Windows TDR (GPU reset after 2 s). Client side sees "time-out while waiting for the simulator".
+- In sync mode a hung/crashed server blocks `world.tick()` for `timeout_s`; the pygame window
+  shows "not responding" meanwhile. CARLA writes no log in Shipping; crashes go to Saved/Crashes.
 - Sequential tick: 45 ms per frame; pipelined: 26 ms.
 
 ## How to test without the owner

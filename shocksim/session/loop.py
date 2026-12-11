@@ -3,10 +3,16 @@
 Each frame runs every system's tick() in the listed order, then advances the
 clock by one fixed step. Typical order (wired in session/runner.py):
 
-    input -> control -> events -> world step -> display -> audio -> recording
+    display -> stats -> input -> world wait -> control -> events -> world step
 
-Events run before the world step, so an event's action and its ONSET marker land
-in the same frame that is then rendered and shown (with the photodiode square).
+Events run before the world step, so an event's action lands in the CARLA step
+started that frame. Its picture is shown two loop frames later (pipelined step,
+then display at the start of the next frame); the photodiode square skips the one
+draw in between, so it lights up in the same picture as the event.
+
+CARLA calls from systems are safe only between world wait and world step: after
+world step starts the next CARLA step in a background thread, nothing may call
+CARLA until the next frame's world wait.
 
 Teardown always runs, in reverse order, even after an error or Ctrl+C, and a
 failing teardown does not stop the others.
@@ -18,6 +24,7 @@ import logging
 import time
 from collections.abc import Callable, Sequence
 
+from ..core.frame_profile import FrameProfile
 from .systems import LoopContext, System
 
 log = logging.getLogger(__name__)
@@ -53,6 +60,8 @@ class MainLoop:
         systems: Sequence[System],
         ctx: LoopContext,
         pacer: FramePacer | None = None,
+        profile: FrameProfile | None = None,
+        clock: Callable[[], float] = time.perf_counter,
     ) -> None:
         names = [s.name for s in systems]
         if len(set(names)) != len(names):
@@ -60,6 +69,8 @@ class MainLoop:
         self.systems = list(systems)
         self.ctx = ctx
         self.pacer = pacer
+        self.profile = profile
+        self._clock = clock
 
     def run(self, max_frames: int | None = None, duration_s: float | None = None) -> str:
         """Run until a system requests a stop, or a frame/time limit is hit.
@@ -76,8 +87,7 @@ class MainLoop:
             start_frame = ctx.clock.frame
             start_time = ctx.clock.sim_time_s
             while not ctx.stopping:
-                for system in self.systems:
-                    system.tick(ctx)
+                self._tick_all(ctx)
                 ctx.clock.advance(ctx.dt_s)
                 if max_frames is not None and ctx.clock.frame - start_frame >= max_frames:
                     ctx.request_stop("max_frames")
@@ -99,3 +109,19 @@ class MainLoop:
                 except Exception:
                     log.exception("teardown of %s failed", system.name)
         return ctx.stop_reason or "stopped"
+
+    def _tick_all(self, ctx: LoopContext) -> None:
+        if self.profile is None:
+            for system in self.systems:
+                system.tick(ctx)
+            return
+        times_s: dict[str, float] = {}
+        for system in self.systems:
+            t0 = self._clock()
+            try:
+                system.tick(ctx)
+            finally:
+                times_s[system.name] = self._clock() - t0
+        warning = self.profile.add_frame(times_s)
+        if warning:
+            log.warning("%s", warning)

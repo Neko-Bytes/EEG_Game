@@ -1,6 +1,10 @@
-"""The systems that make the car drivable. Order in the loop:
+"""The systems that make the car drivable. Order in the loop (session/runner.py):
 
-InputSystem -> VehicleControlSystem -> WorldStepSystem -> DisplaySystem -> FrameStatsSystem
+DisplaySystem -> FrameStatsSystem -> InputSystem -> WorldWaitSystem
+-> VehicleControlSystem -> (events) -> WorldStepSystem
+
+The display shows the picture collected in the frame before, straight after the
+pacer's wait, so pictures appear at an even rhythm.
 """
 
 from __future__ import annotations
@@ -10,8 +14,9 @@ import time
 
 from ..devices.controls import InputDevice
 from ..devices.display import Display
-from ..sim.connection import CarlaHandles
 from ..sim.ego import EgoVehicle
+from ..sim.stepper import PipelinedStepper
+from ..sim.traffic import TrafficBubble, driver_view
 from .state import DriveState, PhotodiodeSink
 from .systems import BaseSystem, LoopContext
 
@@ -55,23 +60,92 @@ class VehicleControlSystem(BaseSystem):
             pass
 
 
-class WorldStepSystem(BaseSystem):
-    """Advances CARLA by one fixed step and collects that step's camera image."""
+class TrafficBubbleSystem(BaseSystem):
+    """Big maps: collects pedestrian navmesh points and, every recycle_every_s, moves
+    traffic left far behind to spots near the driver (sim/traffic.py:TrafficBubble).
+    Runs between world wait and world step."""
 
-    name = "world_step"
+    name = "traffic_bubble"
 
-    def __init__(self, sim: CarlaHandles, ego: EgoVehicle, state: DriveState) -> None:
-        self.sim = sim
+    def __init__(
+        self, bubble: TrafficBubble, ego: EgoVehicle, every_s: float, sample_every_s: float
+    ) -> None:
+        self.bubble = bubble
+        self.ego = ego
+        self.every_s = every_s
+        self.sample_every_s = sample_every_s
+        self._next_step_s = every_s
+        self._next_sample_s = 0.0
+
+    def tick(self, ctx: LoopContext) -> None:
+        now = ctx.clock.sim_time_s
+        if now < self._next_sample_s and now < self._next_step_s:
+            return
+        view = driver_view(self.ego.vehicle)
+        if now >= self._next_step_s:
+            self._next_step_s = now + self.every_s
+            self.ego.bring_spectator()  # keep streaming centred on the driver
+            self.bubble.step(view)
+        elif now >= self._next_sample_s:  # never both in one frame: each costs CARLA time
+            self._next_sample_s = now + self.sample_every_s
+            self.bubble.sample_navigation(view)
+
+    def teardown(self, ctx: LoopContext) -> None:
+        b = self.bubble
+        log.info(
+            "traffic bubble moved %d near the driver (%s); most moves of one actor: %d; "
+            "moved people walking afterwards: %d, not walking: %d",
+            b.moved,
+            ", ".join(f"{k} {n}" for k, n in b.moved_by_kind.items()),
+            max(b.moves_per_actor.values(), default=0),
+            b.people_walking,
+            b.people_stuck,
+        )
+
+
+class WorldWaitSystem(BaseSystem):
+    """First half of the pipelined world step: wait until CARLA has finished the step
+    started last frame, so controls and events below act on a settled world."""
+
+    name = "world_wait"
+
+    def __init__(self, stepper: PipelinedStepper, ego: EgoVehicle, state: DriveState) -> None:
+        self.stepper = stepper
         self.ego = ego
         self.state = state
 
     def tick(self, ctx: LoopContext) -> None:
-        frame = self.sim.tick()
-        self.state.carla_frame = frame
-        self.state.image = self.ego.camera.get(frame)
-        self.state.speed_kmh = self.ego.speed_kmh()
+        frame = self.stepper.wait()
+        if frame is not None:
+            self.state.carla_frame = frame
+            self.state.speed_kmh = self.ego.speed_kmh()
+
+
+class WorldStepSystem(BaseSystem):
+    """Second half: start the next CARLA step in the background, then collect the
+    picture of the step that just finished. CARLA renders that picture while it
+    already simulates the next step, which keeps 30 fps with full traffic
+    (measured: 45 ms per frame one after the other, 26 ms pipelined).
+
+    The cost is one frame (33 ms) between an input or event and the screen;
+    sim/stepper.py:PIPELINE_DELAY_FRAMES tells the photodiode square to wait for it.
+    """
+
+    name = "world_step"
+
+    def __init__(self, stepper: PipelinedStepper, ego: EgoVehicle, state: DriveState) -> None:
+        self.stepper = stepper
+        self.ego = ego
+        self.state = state
+
+    def tick(self, ctx: LoopContext) -> None:
+        finished = self.stepper.last_frame
+        self.stepper.start()
+        if finished is not None:
+            self.state.image = self.ego.camera.get(finished)
 
     def teardown(self, ctx: LoopContext) -> None:
+        self.stepper.close()
         self.ego.camera.stop()
 
 
@@ -105,7 +179,9 @@ class FrameStatsSystem(BaseSystem):
         self.target_fps = target_fps
         self._t0 = 0.0
         self._frames = 0
+        self._last = 0.0
         self.worst_fps = float("inf")
+        self.frame_times_s: list[float] = []  # time between frames, for the end-of-run summary
 
     def setup(self, ctx: LoopContext) -> None:
         self._t0 = time.perf_counter()
@@ -113,6 +189,9 @@ class FrameStatsSystem(BaseSystem):
     def tick(self, ctx: LoopContext) -> None:
         self._frames += 1
         now = time.perf_counter()
+        if self._last:
+            self.frame_times_s.append(now - self._last)
+        self._last = now
         if now - self._t0 >= self.every_s:
             fps = self._frames / (now - self._t0)
             self.worst_fps = min(self.worst_fps, fps)

@@ -44,6 +44,28 @@ when a decision changes, update this file in the same branch.
   `tools/calibrate_wheel.py`. Car's interior steering wheel does not turn (CARLA limit;
   owner chose to leave it).
 
+- **Map: Town12, big map** (2026-12-11, owner: "a huge map with whatever traffic works";
+  replaces Town10HD). Measured with `tools/bench_drive.py` (autopilot, 60-90 s): Town12 at
+  High + DLSS 67% with 10 cars, 2 bikes, 20 people: 30.0 fps, 99.0-99.4% of frames at 29+.
+  More traffic is CPU-bound (37 vehicles: 21 fps; + 60 people: 17 fps). Epic + DLSS: 78%,
+  too heavy. Town10HD_Opt (40/6/60 traffic) stays available by changing `carla.map`.
+- **DLSS on** (2026-12-11): the CARLA camera's `enable_dlss` halves render time at High
+  (16 -> 8.6 ms on Town12). Without it Town12 reached only 98%.
+- **Traffic bubble** (2026-12-11): CARLA 1.0 has no dormant-actor respawn, so
+  `sim/traffic.py:TrafficBubble` moves cars, bikes and people left >300 m behind to free spots
+  120-250 m from the driver (3 per 2 s, 0.2 ms per frame).
+- **Crash safety** (2026-12-11): Town12 crashed once with an NVIDIA "GPUCrash" (UE 5.8
+  Nanite/shadow GPU hang after map load, known UE issue; Windows resets the GPU after 2 s).
+  Fixes: `tools/windows/gpu_timeout_10s.reg` (owner applies), leftover actors removed at
+  start, clear message when CARLA dies, `start_carla.py` restarts a frozen CARLA.
+- **Pipelined world step** (2026-12-07): CARLA simulates step k+1 while rendering the
+  picture of step k (`sim/stepper.py`). Full traffic: 45 ms -> 26 ms per frame. Cost: one
+  frame (33 ms) more between wheel and screen. Events reach the screen 2 loop frames after
+  they act; the photodiode square skips the one draw in between so it lights up in the
+  event's picture. M4's timing test must confirm this with the real photodiode.
+- **Traffic types** (2026-12-07): cars/vans/trucks/buses/motorbikes, cyclists, pedestrians,
+  seeded; ambulance, fire truck and police car kept for events.
+
 ## Planned events (no custom animation needed)
 lead_brake, ped_dash (walker runs out from behind a parked vehicle), cyclist_swerve, red_light
 (car runs a red light), cut_in, oncoming_drift, ambulance (siren played by our audio, CARLA has
@@ -59,14 +81,15 @@ no event type twice in a row, types balanced; plan seeded by participant ID.
 |---|------|--------|
 | M0 | Foundation: config, markers, schedule, loop, event base, setup check | done: PR #1 |
 | M1 | Free drive with G923, driver camera, display, photodiode square | done: PR #2, #4 (PC setup), #5 (driving feel; tested 30 fps, owner OK) |
-| M2 | Traffic, walkers, cyclists, recorded route with arrows, engine sound | next |
+| M2 | Traffic, walkers, cyclists, recorded route with arrows, engine sound | in progress: m2a traffic + big map + DLSS + bubble (owner test pending); m2b route + arrows; m2c engine sound |
 | M3 | Event framework in use + first events + event sandbox tool | |
 | M4 | LSL markers and telemetry, photodiode timing test | |
 | M5 | Remaining events, sounds, scheduler wiring, baselines, blocks, surveys | |
 | M6 | Force feedback, tuning, pilot, analysis starter | |
 
 ## Open questions
-- Map size: Town10HD loops repeat over 30 min; try Town12/Town13 in M2?
+- Map size: decided Town12 (see Decisions). The M2b route on a 10 x 10 km map can be long
+  without repeating streets.
 - Navigation: on-screen arrows (planned) or spoken directions?
 - Photodiode input: eego AUX channel or Arduino LSL stream?
 - Baseline lengths: 2 min each or 30 s?

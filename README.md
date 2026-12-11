@@ -73,7 +73,16 @@ python -m shocksim plan --participant P01
 This prints which event happens in which slot of each block and saves it to
 `data/P01/schedule.json`. The same participant ID always gives the same plan.
 
-## 4. Drive (milestone M1)
+## Quick start: double-click
+
+- **`Drive.bat`** (in this folder): starts CARLA with the study settings if it is not
+  running yet, then the drive (G923, full screen, traffic). **Esc** ends the drive.
+- **`Stop CARLA.bat`**: closes the CARLA server when you are done.
+
+Tip: right-click `Drive.bat` > *Show more options* > *Send to* > *Desktop (create shortcut)*.
+Extra options work from a terminal too, e.g. `.\Drive.bat --windowed --minutes 5`.
+
+## 4. Drive
 
 First, in Logitech G HUB set the G923 to Operating Range 900, Sensitivity 50 and
 Centering Spring on. Then calibrate the wheel (once per PC, or after changing G HUB):
@@ -94,7 +103,11 @@ Then, with CARLA running:
 python -m shocksim drive              # full screen, G923
 python -m shocksim drive --windowed   # in a window, easier while testing
 python -m shocksim drive --keyboard   # W/S/A/D or arrow keys, no wheel needed
+python -m shocksim drive --no-traffic # empty city
 ```
+
+Each drive writes a log to `logs/` ending with a frame-timing line (share of frames at
+29+ fps).
 
 Press **Esc** to stop. Every 10 seconds the terminal prints the frame rate; it should
 stay at 30 (the simulation runs at 30 Hz so the world moves at real-time speed). The camera

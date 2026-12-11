@@ -1,0 +1,79 @@
+"""Short, repeatable frame-rate test: the car drives itself for a fixed time.
+
+    python tools/bench_drive.py --map Town12 --seconds 60 --vehicles 40 --walkers 60
+
+Settings not given come from config/session.yaml. Prints one result line (also in the
+run log in logs/): share of frames at 29+ fps and which part of the loop was slow
+(world_wait = CARLA simulating = CPU; world_step = waiting for the picture = GPU).
+CARLA must already run with the wanted quality (tools/start_carla.py --quality ...).
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from shocksim.config import load_config  # noqa: E402
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
+    p.add_argument("--map")
+    p.add_argument("--seconds", type=float, default=60.0)
+    p.add_argument("--vehicles", type=int)
+    p.add_argument("--cyclists", type=int)
+    p.add_argument("--walkers", type=int)
+    p.add_argument("--hybrid-m", type=float, help="hybrid physics radius (0 = off)")
+    p.add_argument("--spawn-radius-m", type=float, help="traffic only within this distance")
+    p.add_argument("--recycle-far-m", type=float, help="traffic bubble distance (0 = off)")
+    p.add_argument("--dlss-pct", type=float, help="DLSS render size in %% (0 = DLSS off)")
+    args = p.parse_args()
+
+    cfg = load_config()
+    s = cfg.session
+    carla_cfg = s.carla
+    if args.map:
+        carla_cfg = replace(carla_cfg, map=args.map)
+    t = s.traffic
+    t = replace(
+        t,
+        vehicles=t.vehicles if args.vehicles is None else args.vehicles,
+        cyclists=t.cyclists if args.cyclists is None else args.cyclists,
+        walkers=t.walkers if args.walkers is None else args.walkers,
+        hybrid_physics_radius_m=t.hybrid_physics_radius_m
+        if args.hybrid_m is None
+        else args.hybrid_m,
+        recycle_far_m=t.recycle_far_m if args.recycle_far_m is None else args.recycle_far_m,
+        max_spawn_distance_m=(
+            t.max_spawn_distance_m if args.spawn_radius_m is None else args.spawn_radius_m
+        ),
+    )
+    d = replace(s.display, fullscreen=False)
+    if args.dlss_pct is not None:
+        d = replace(d, dlss_enabled=args.dlss_pct > 0, dlss_screen_pct=args.dlss_pct or 100.0)
+    cfg = replace(cfg, session=replace(s, carla=carla_cfg, traffic=t, display=d))
+
+    logs = Path(__file__).resolve().parents[1] / "logs"
+    logs.mkdir(exist_ok=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        handlers=[
+            logging.StreamHandler(),
+            logging.FileHandler(logs / "bench.log", encoding="utf-8"),
+        ],
+    )
+    logging.getLogger(__name__).info("bench: %s", vars(args))
+    from shocksim.session.runner import run_free_drive
+
+    run_free_drive(cfg, duration_s=args.seconds, autopilot=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

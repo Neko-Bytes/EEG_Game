@@ -4,6 +4,20 @@ Newest first. Every work session adds an entry: date, branch/PR, what changed, w
 tested on the work PC and the result, problems left open. Keep entries short and factual so
 anyone (or any AI session) can see what happened and revert a change if needed.
 
+## 2026-12-11 · branch m2a-traffic (merged to main)
+- Big map: Town12 at High + DLSS 67% (camera `enable_dlss`), 10 cars, 2 bikes, 20 people,
+  ClearNoon weather. `tools/bench_drive.py` (autopilot): 98.4-99.4% of frames at 29+ fps.
+  More traffic is CPU-bound (37 vehicles 21 fps); Epic + DLSS 78%.
+- Traffic bubble: cars/people left far behind move to junction-free, out-of-view spots;
+  people only onto streamed navmesh points (spectator follows the car). Moved people walking
+  afterwards: 6/6. Loop profiler names slow parts; leftover actors cleared at start.
+- Crash safety: GPUCrash on Town12 (UE 5.8 Nanite/VSM hang) -> `tools/windows/gpu_timeout_10s.reg`
+  (owner to apply), clear message when CARLA dies, start_carla restarts a frozen server.
+- Brake 1800 Nm + gamma 0.5 (measured 60->0: 1500 Nm 12.8 m / 1.08 g).
+- Owner test (Drive.bat): "Yes it is good" but: spawning should be GTA-like (hidden, not only
+  behind), brake feels like a fixed deceleration, accelerator should feel like Forza/real.
+- Open: owner's 14:34 fps dip unexplained; frames ~98.5-99.4% (goal 99%).
+
 ## 2026-12-11 · branch no-pr-workflow (merged to main)
 - Owner's choice: no pull requests. Claude commits on a work branch, pushes, and merges into
   `main` itself with `--no-ff` once checks pass and the owner has tried it. Updated CLAUDE.md,

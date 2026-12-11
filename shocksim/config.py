@@ -25,15 +25,23 @@ class CarlaConfig:
     host: str
     port: int
     timeout_s: float
+    weather: str  # name of a carla.WeatherParameters preset, e.g. ClearNoon
+    streaming_settle_frames: int  # steps after placing the car before spawning traffic
+    map_load_timeout_s: float  # loading a big map takes much longer than normal calls
+    cleanup_timeout_s: float  # used while tidying up after a drive
     map: str
     fixed_delta_s: float
     traffic_manager_port: int
     server_quality: Literal["Low", "Medium", "High", "Epic"]  # used by tools/start_carla.py
+    smooth_threshold_fps: float  # run log reports the share of frames at this rate or faster
+    stall_warn_s: float  # a frame whose work takes longer is logged at once
 
     def validate(self) -> None:
         require(0 < self.port < 65536, "port: must be 1-65535")
         require(self.timeout_s > 0, "timeout_s: must be positive")
         require(0.005 <= self.fixed_delta_s <= 0.1, "fixed_delta_s: must be 0.005-0.1 (10-200 Hz)")
+        require(self.smooth_threshold_fps > 0, "smooth_threshold_fps: must be positive")
+        require(self.stall_warn_s > 0, "stall_warn_s: must be positive")
 
     @property
     def target_fps(self) -> float:
@@ -46,6 +54,8 @@ class DisplayConfig:
     height_px: int
     fullscreen: bool
     fov_deg: float
+    dlss_enabled: bool  # CARLA camera renders smaller and upscales with DLSS (RTX cards)
+    dlss_screen_pct: float  # render size in % of the display size when DLSS is on
     photodiode_enabled: bool
     photodiode_size_px: int
     photodiode_corner: Literal["top_left", "top_right", "bottom_left", "bottom_right"]
@@ -54,6 +64,7 @@ class DisplayConfig:
     def validate(self) -> None:
         require(self.width_px >= 640 and self.height_px >= 480, "display must be at least 640x480")
         require(30 <= self.fov_deg <= 150, "fov_deg: must be 30-150")
+        require(25 <= self.dlss_screen_pct <= 100, "dlss_screen_pct: must be 25-100")
         require(self.photodiode_size_px >= 10, "photodiode_size_px: must be at least 10")
 
 
@@ -125,11 +136,74 @@ class EgoConfig:
 @dataclass(frozen=True)
 class TrafficConfig:
     vehicles: int
+    cyclists: int
     walkers: int
     seed: int
+    vehicle_types: list[str]  # CARLA base_type values: car, van, truck, bus, motorcycle
+    exclude_vehicles: list[str]  # blueprint name parts kept out of traffic (event vehicles)
+    min_spawn_distance_m: float  # nothing spawns closer to the driver's car than this
+    max_spawn_distance_m: float  # 0 = whole map; on large maps keep traffic near the driver
+    speed_difference_pct: float  # cars drive this % below the speed limit (negative = faster)
+    follow_distance_m: float
+    cyclist_speed_difference_pct: float
+    cyclist_lane_offset_m: float  # + = towards the right edge of the lane
+    hybrid_physics_radius_m: float  # 0 = off; cars further away skip full physics
+    walker_cross_factor: float  # share of pedestrians that cross roads (0-1)
+    walker_speed_min_mps: float
+    walker_speed_max_mps: float
+    walker_walking_min_m: float  # a moved person must cover this by the next round
+    walker_restarts: int  # extra start() tries for a moved person that does not walk
+    walker_move_height_m: float  # drop height when the bubble moves a person
+    walker_spawn_height_m: float  # spawn above the pavement; at ground level spawns collide
+    walker_settle_frames: int  # world steps between creating walker AIs and starting them
+    walker_search_draws: int  # random pavement points tried when looking for nearby ones
+    recycle_far_m: float  # big maps: traffic further than this is moved near the driver; 0 = off
+    recycle_min_m: float  # ...to a free spot at least this far from the driver (out of sight)
+    recycle_max_m: float  # ...and at most this far
+    recycle_clearance_m: float  # a spot must be this far from every other car or person
+    recycle_every_s: float  # how often the far traffic is checked
+    recycle_max_per_round: int  # moves per check (few, so no frame hitch)
+    walker_recycle_far_m: float  # people further than this are moved (they walk slowly)
+    walker_recycle_max_m: float  # ...to a navmesh point at most this far from the driver
+    walker_pool_capacity: int  # navmesh points kept for moving people
+    nav_sample_every_s: float  # one ~10 ms navmesh draw this often while driving
+    view_margin_deg: float  # added to half the camera FOV: traffic never appears inside it
 
     def validate(self) -> None:
-        require(self.vehicles >= 0 and self.walkers >= 0, "vehicles/walkers must be >= 0")
+        for name in ("vehicles", "cyclists", "walkers"):
+            require(getattr(self, name) >= 0, f"{name}: must be >= 0")
+        require(len(self.vehicle_types) >= 1, "vehicle_types: list at least one type")
+        require(self.min_spawn_distance_m >= 0, "min_spawn_distance_m: must be >= 0")
+        require(
+            self.max_spawn_distance_m == 0 or self.max_spawn_distance_m > self.min_spawn_distance_m,
+            "max_spawn_distance_m: must be 0 (whole map) or above min_spawn_distance_m",
+        )
+        require(-100 < self.speed_difference_pct < 100, "speed_difference_pct: must be -100..100")
+        require(0 <= self.cyclist_speed_difference_pct < 100, "cyclist_speed_difference_pct: 0-100")
+        require(self.follow_distance_m >= 0, "follow_distance_m: must be >= 0")
+        require(self.hybrid_physics_radius_m >= 0, "hybrid_physics_radius_m: must be >= 0")
+        require(0 <= self.walker_cross_factor <= 1, "walker_cross_factor: must be 0-1")
+        require(
+            0 < self.walker_speed_min_mps <= self.walker_speed_max_mps,
+            "walker_speed_min_mps must be positive and not above walker_speed_max_mps",
+        )
+        require(self.walker_spawn_height_m >= 0, "walker_spawn_height_m: must be >= 0")
+        require(self.walker_settle_frames >= 1, "walker_settle_frames: must be at least 1")
+        if self.recycle_far_m > 0:
+            require(
+                0 < self.recycle_min_m < self.recycle_max_m <= self.recycle_far_m,
+                "recycle: need 0 < recycle_min_m < recycle_max_m <= recycle_far_m",
+            )
+            require(self.recycle_every_s > 0, "recycle_every_s: must be positive")
+            require(self.recycle_max_per_round >= 1, "recycle_max_per_round: must be >= 1")
+            require(
+                self.recycle_min_m < self.walker_recycle_max_m <= self.walker_recycle_far_m,
+                "need recycle_min_m < walker_recycle_max_m <= walker_recycle_far_m",
+            )
+            require(self.walker_pool_capacity >= 1, "walker_pool_capacity: must be >= 1")
+            require(self.nav_sample_every_s > 0, "nav_sample_every_s: must be positive")
+        require(0 <= self.view_margin_deg < 90, "view_margin_deg: must be 0-90")
+        require(self.walker_search_draws >= 1, "walker_search_draws: must be at least 1")
 
 
 @dataclass(frozen=True)
