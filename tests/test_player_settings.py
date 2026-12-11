@@ -66,11 +66,20 @@ def test_a_partial_file_keeps_the_other_defaults(config_dir: Path) -> None:
     assert player.start_place == cfg.session.ego.start_place
 
 
-def test_an_impossible_choice_is_reported(config_dir: Path) -> None:
+def test_an_impossible_choice_falls_back_to_the_defaults(config_dir: Path) -> None:
     cfg = load_config(config_dir)
-    (config_dir / PLAYER_FILE).write_text("start_place: moon\n", encoding="utf-8")
-    with pytest.raises(ConfigError, match="player.yaml"):
-        load_player(cfg, config_dir)
+    (config_dir / PLAYER_FILE).write_text("map: Town12\nvehicles: -5\n", encoding="utf-8")
+    assert load_player(cfg, config_dir) == PlayerSettings.defaults(cfg, "Town12")
+
+
+def test_a_file_from_the_old_menu_keeps_only_map_independent_choices(config_dir: Path) -> None:
+    cfg = load_config(config_dir)
+    old = "start_place: city\nvehicles: 10\nweather: ClearNight\n"
+    (config_dir / PLAYER_FILE).write_text(old, encoding="utf-8")
+    player = load_player(cfg, config_dir)
+    assert player.weather == "ClearNight"
+    assert player.start_place == PlayerSettings.defaults(cfg).start_place
+    assert player.vehicles == PlayerSettings.defaults(cfg).vehicles
 
 
 def test_each_map_brings_its_own_defaults(config_dir: Path) -> None:

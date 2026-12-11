@@ -8,6 +8,7 @@ a bad value stops the program at start with the file and key in the message.
 from __future__ import annotations
 
 import dataclasses
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -20,6 +21,7 @@ from .core.typed import ConfigError, from_dict, require
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG_DIR = REPO_ROOT / "config"
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -524,6 +526,8 @@ def load_config(config_dir: Path | None = None) -> AppConfig:
 
 
 PLAYER_FILE = "player.yaml"
+# choices that belong to one map (its start places and recommended traffic)
+PER_MAP_CHOICES = ("start_place", "vehicles", "cyclists", "walkers", "standing_people")
 
 
 @dataclass(frozen=True)
@@ -622,21 +626,24 @@ def brake_strength_pct(full_at: float) -> int:
 
 
 def load_player(cfg: AppConfig, config_dir: Path | None = None) -> PlayerSettings:
-    """Saved choices, falling back to session.yaml for anything missing.
-    Raises ConfigError if the file is broken or holds an impossible choice."""
+    """Saved choices, falling back to session.yaml for anything missing. A file from an
+    older version (no `map`) keeps only its map-independent choices; a choice that is no
+    longer possible falls back to the defaults (logged), so the game always starts."""
     path = Path(config_dir or DEFAULT_CONFIG_DIR) / PLAYER_FILE
     saved = _read_yaml(path) if path.exists() else {}
     map_key = saved.get("map", cfg.map_key)
-    if map_key not in cfg.maps:
-        map_key = cfg.map_key  # a map no longer offered: start from the default one
-        saved = {}
-    merged = dataclasses.asdict(PlayerSettings.defaults(cfg, map_key))
+    if map_key not in cfg.maps or "map" not in saved:
+        map_key = cfg.map_key  # unknown or unnamed map: its start and traffic do not apply
+        saved = {k: v for k, v in saved.items() if k not in PER_MAP_CHOICES}
+    defaults = PlayerSettings.defaults(cfg, map_key)
+    merged = dataclasses.asdict(defaults)
     merged.update({k: v for k, v in saved.items() if k in merged})
     try:
         player = from_dict(PlayerSettings, merged)
         player.apply(cfg)
     except ConfigError as exc:
-        raise ConfigError(f"{PLAYER_FILE}: {exc}") from None
+        log.warning("%s: %s; using the default settings", PLAYER_FILE, exc)
+        return defaults
     return player
 
 
