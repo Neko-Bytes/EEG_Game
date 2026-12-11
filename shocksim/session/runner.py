@@ -13,11 +13,12 @@ from ..core.clock import SimClock
 from ..core.context import LoopContext
 from ..core.frame_profile import FrameProfile
 from ..core.frame_stats import summarize
-from ..core.game_settings import SettingsModel
 from ..core.gears import GearBox
+from ..core.launcher_model import LauncherModel
 from ..core.sinks import ConsoleSink, MultiSink
 from ..devices.controls import make_input_device
 from ..devices.display import Display
+from ..devices.launcher import START, Launcher
 from ..devices.menu import QUIT, TO_MENU, GameMenu
 from ..sim.connection import CarlaHandles, carla_session
 from ..sim.ego import EgoVehicle
@@ -137,27 +138,33 @@ def run_free_drive(
     return reason
 
 
-def run_game(cfg: AppConfig, config_dir: Path | None = None) -> None:
-    """The game: main menu (Play / Settings / Quit), then drives without a time limit until
-    the player quits. Settings are saved in config/player.yaml."""
+def run_game(cfg: AppConfig, config_dir: Path | None = None, windowed: bool = False) -> None:
+    """The game: the launcher window (every setting, Start / Quit), then a drive without a
+    time limit; Esc pauses it (Resume / Back to launcher / Quit). Settings are saved in
+    config/player.yaml. windowed: always drive in a window (for testing)."""
     player = load_player(cfg, config_dir)
-    here = cfg.with_map(player.map).session
-    model = SettingsModel(here.game, list(here.ego.start_places_xy_m))
-    menu = GameMenu(cfg.session.display)
-    menu.open()
-    try:
-        while True:
-            choice, changed = menu.main(player, model)
-            if changed != player:
-                save_player(changed, config_dir)
-                player = changed
-            if choice == QUIT:
-                return
-            log.info("play: %s", player)
-            if run_free_drive(player.apply(cfg), menu=menu) != TO_MENU:
-                return  # Quit game, window closed
-    finally:
-        menu.close()
+    launcher = Launcher(LauncherModel(cfg))
+    while True:
+        choice, changed = launcher.run(player)
+        if changed != player:
+            save_player(changed, config_dir)
+            player = changed
+        if choice != START:
+            return
+        log.info("play: %s", player)
+        drive_cfg = player.apply(cfg)
+        if windowed:
+            s = drive_cfg.session
+            display = replace(s.display, fullscreen=False)
+            drive_cfg = replace(drive_cfg, session=replace(s, display=display))
+        menu = GameMenu(drive_cfg.session.display)
+        menu.open()
+        try:
+            reason = run_free_drive(drive_cfg, menu=menu)
+        finally:
+            menu.close()
+        if reason != TO_MENU:
+            return  # Quit, or the window was closed
 
 
 def _log_summary(

@@ -1,7 +1,7 @@
 """Command line entry point.
 
     python -m shocksim plan --participant P01      # make and save the event plan
-    python -m shocksim play [--windowed]          # the game (menu, settings, no time limit)
+    python -m shocksim play [--windowed]          # the game (launcher, settings, no time limit)
     python -m shocksim drive [--keyboard] [--windowed] [--minutes 10] [--no-traffic]
     python -m shocksim run  --participant P01      # full session (from milestone M5)
 
@@ -70,16 +70,9 @@ def _drive(args: argparse.Namespace) -> int:
 
 def _play(args: argparse.Namespace) -> int:
     cfg = load_config(args.config_dir)
-    if args.windowed:
-        from dataclasses import replace
-
-        cfg = replace(
-            cfg,
-            session=replace(cfg.session, display=replace(cfg.session.display, fullscreen=False)),
-        )
     from .session.runner import run_game  # needs carla + pygame, so imported here
 
-    run_game(cfg, args.config_dir)
+    run_game(cfg, args.config_dir, windowed=args.windowed)
     return 0
 
 

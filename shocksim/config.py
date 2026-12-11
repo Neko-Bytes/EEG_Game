@@ -487,6 +487,8 @@ class PlayerSettings:
     standing_people: int
     brake_strength_pct: int  # full brake at 100 - (this) ... see brake_full_at()
     device: Literal["g923", "keyboard"]
+    fullscreen: bool
+    show_speed: bool
 
     @classmethod
     def defaults(cls, cfg: AppConfig, map_key: str | None = None) -> PlayerSettings:
@@ -503,6 +505,8 @@ class PlayerSettings:
             standing_people=s.traffic.standing_people,
             brake_strength_pct=brake_strength_pct(s.controls.brake_full_at),
             device=s.controls.device,
+            fullscreen=s.display.fullscreen,
+            show_speed=s.display.show_speed,
         )
 
     def apply(self, cfg: AppConfig) -> AppConfig:
@@ -513,6 +517,9 @@ class PlayerSettings:
             s,
             ego=dataclasses.replace(s.ego, start_place=self.start_place),
             carla=dataclasses.replace(s.carla, weather=self.weather),
+            display=dataclasses.replace(
+                s.display, fullscreen=self.fullscreen, show_speed=self.show_speed
+            ),
             controls=dataclasses.replace(
                 s.controls,
                 brake_full_at=brake_full_at(self.brake_strength_pct),

@@ -1,7 +1,7 @@
 @echo off
 rem Double-click to play (or use the "EEG Drive" icon on the desktop): starts CARLA with our
-rem settings if it is not running (or restarts it if it froze), then the game menu:
-rem Play / Settings / Quit. Drive with the G923 as long as you like; Esc pauses.
+rem settings if it is not running (or restarts it if it froze), then the launcher window
+rem (map, traffic, brakes, ...). Drive with the G923 as long as you like; Esc pauses.
 rem Extra options can be added after the name, e.g.  Drive.bat --windowed
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (
