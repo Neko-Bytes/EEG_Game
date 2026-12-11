@@ -25,6 +25,7 @@ class CarlaConfig:
     host: str
     port: int
     timeout_s: float
+    weather: str  # name of a carla.WeatherParameters preset, e.g. ClearNoon
     map_load_timeout_s: float  # loading a big map takes much longer than normal calls
     cleanup_timeout_s: float  # used while tidying up after a drive
     map: str
@@ -158,6 +159,11 @@ class TrafficConfig:
     recycle_clearance_m: float  # a spot must be this far from every other car or person
     recycle_every_s: float  # how often the far traffic is checked
     recycle_max_per_round: int  # moves per check (few, so no frame hitch)
+    walker_recycle_far_m: float  # people further than this are moved (they walk slowly)
+    walker_recycle_max_m: float  # ...to a navmesh point at most this far from the driver
+    walker_pool_capacity: int  # navmesh points kept for moving people
+    nav_sample_every_s: float  # one ~10 ms navmesh draw this often while driving
+    view_margin_deg: float  # added to half the camera FOV: traffic never appears inside it
 
     def validate(self) -> None:
         for name in ("vehicles", "cyclists", "walkers"):
@@ -186,6 +192,13 @@ class TrafficConfig:
             )
             require(self.recycle_every_s > 0, "recycle_every_s: must be positive")
             require(self.recycle_max_per_round >= 1, "recycle_max_per_round: must be >= 1")
+            require(
+                self.recycle_min_m < self.walker_recycle_max_m <= self.walker_recycle_far_m,
+                "need recycle_min_m < walker_recycle_max_m <= walker_recycle_far_m",
+            )
+            require(self.walker_pool_capacity >= 1, "walker_pool_capacity: must be >= 1")
+            require(self.nav_sample_every_s > 0, "nav_sample_every_s: must be positive")
+        require(0 <= self.view_margin_deg < 90, "view_margin_deg: must be 0-90")
         require(self.walker_search_draws >= 1, "walker_search_draws: must be at least 1")
 
 

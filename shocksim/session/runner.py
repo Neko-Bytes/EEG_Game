@@ -17,7 +17,7 @@ from ..devices.display import Display
 from ..sim.connection import carla_session
 from ..sim.ego import EgoVehicle
 from ..sim.stepper import PIPELINE_DELAY_FRAMES, PipelinedStepper
-from ..sim.traffic import CityTraffic, TrafficBubble
+from ..sim.traffic import CityTraffic, TrafficBubble, road_spawn_points
 from .drive import (
     DisplaySystem,
     FrameStatsSystem,
@@ -57,14 +57,18 @@ def run_free_drive(
 
     with carla_session(s.carla) as sim:
         ego = EgoVehicle.spawn(sim.world, sim.actors, s.ego, s.display)
-        city = CityTraffic.spawn(sim, s.traffic, ego.vehicle) if traffic else None
         bubble: list[BaseSystem] = []
-        if city is not None and s.traffic.recycle_far_m > 0:
-            bubble = [
-                TrafficBubbleSystem(
-                    TrafficBubble(sim, city, s.traffic), ego, s.traffic.recycle_every_s
-                )
-            ]
+        if traffic:
+            road_spots = road_spawn_points(sim.world.get_map())
+            hidden_deg = s.display.fov_deg / 2 + s.traffic.view_margin_deg
+            city = CityTraffic.spawn(sim, s.traffic, ego.vehicle, road_spots, hidden_deg)
+            if s.traffic.recycle_far_m > 0:
+                keeper = TrafficBubble(sim, city, s.traffic, road_spots, hidden_deg)
+                bubble = [
+                    TrafficBubbleSystem(
+                        keeper, ego, s.traffic.recycle_every_s, s.traffic.nav_sample_every_s
+                    )
+                ]
         stepper = PipelinedStepper(sim.tick)
         if autopilot:
             ego.set_autopilot(sim.traffic_manager)

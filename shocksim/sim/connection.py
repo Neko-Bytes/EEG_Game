@@ -98,10 +98,23 @@ def clear_leftovers(client: Any, world: Any) -> int:
     return len(ids)
 
 
+def apply_weather(world: Any, preset: str) -> None:
+    """Set a named weather preset. Weather resets when a map loads, so call it after."""
+    import carla
+
+    weather = getattr(carla.WeatherParameters, preset, None)
+    if not isinstance(weather, carla.WeatherParameters):
+        names = sorted(n for n in dir(carla.WeatherParameters) if n[:1].isupper())
+        raise ValueError(f"carla.weather {preset!r} is not a CARLA preset; choose from {names}")
+    world.set_weather(weather)
+    log.info("weather: %s", preset)
+
+
 @contextmanager
 def carla_session(cfg: CarlaConfig) -> Iterator[CarlaHandles]:
     client = connect(cfg)
     world = load_map(client, cfg.map, cfg.map_load_timeout_s, cfg.timeout_s)
+    apply_weather(world, cfg.weather)
     original_settings = world.get_settings()
     traffic_manager = client.get_trafficmanager(cfg.traffic_manager_port)
     actors = ActorRegistry(client)

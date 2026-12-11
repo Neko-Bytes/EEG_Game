@@ -16,7 +16,7 @@ from ..devices.controls import InputDevice
 from ..devices.display import Display
 from ..sim.ego import EgoVehicle
 from ..sim.stepper import PipelinedStepper
-from ..sim.traffic import TrafficBubble
+from ..sim.traffic import TrafficBubble, driver_view
 from .state import DriveState, PhotodiodeSink
 from .systems import BaseSystem, LoopContext
 
@@ -61,32 +61,44 @@ class VehicleControlSystem(BaseSystem):
 
 
 class TrafficBubbleSystem(BaseSystem):
-    """Big maps: every recycle_every_s, moves traffic left far behind to spots near the
-    driver (sim/traffic.py:TrafficBubble). Runs between world wait and world step."""
+    """Big maps: collects pedestrian navmesh points and, every recycle_every_s, moves
+    traffic left far behind to spots near the driver (sim/traffic.py:TrafficBubble).
+    Runs between world wait and world step."""
 
     name = "traffic_bubble"
 
-    def __init__(self, bubble: TrafficBubble, ego: EgoVehicle, every_s: float) -> None:
+    def __init__(
+        self, bubble: TrafficBubble, ego: EgoVehicle, every_s: float, sample_every_s: float
+    ) -> None:
         self.bubble = bubble
         self.ego = ego
         self.every_s = every_s
-        self._next_s = every_s
+        self.sample_every_s = sample_every_s
+        self._next_step_s = every_s
+        self._next_sample_s = 0.0
 
     def tick(self, ctx: LoopContext) -> None:
-        if ctx.clock.sim_time_s < self._next_s:
+        now = ctx.clock.sim_time_s
+        if now < self._next_sample_s and now < self._next_step_s:
             return
-        self._next_s = ctx.clock.sim_time_s + self.every_s
-        loc = self.ego.vehicle.get_location()
-        self.bubble.step((loc.x, loc.y))
+        view = driver_view(self.ego.vehicle)
+        if now >= self._next_step_s:
+            self._next_step_s = now + self.every_s
+            self.bubble.step(view)
+        elif now >= self._next_sample_s:  # never both in one frame: each costs CARLA time
+            self._next_sample_s = now + self.sample_every_s
+            self.bubble.sample_navigation(view)
 
     def teardown(self, ctx: LoopContext) -> None:
         b = self.bubble
-        most = max(b.moves_per_actor.values(), default=0)
         log.info(
-            "traffic bubble moved %d near the driver (%s); most moves of one actor: %d",
+            "traffic bubble moved %d near the driver (%s); most moves of one actor: %d; "
+            "moved people walking afterwards: %d, not walking: %d",
             b.moved,
             ", ".join(f"{k} {n}" for k, n in b.moved_by_kind.items()),
-            most,
+            max(b.moves_per_actor.values(), default=0),
+            b.people_walking,
+            b.people_stuck,
         )
 
 
