@@ -31,7 +31,7 @@ class CarSound:
 def engine_rpm(speed_kmh: float, throttle: float, gear: str, cfg: SoundConfig) -> float:
     """Engine speed for the sound. In N the pedal revs the engine freely."""
     if gear == NEUTRAL:
-        return cfg.idle_rpm + throttle * (cfg.redline_rpm - cfg.idle_rpm) * 0.7
+        return cfg.idle_rpm + throttle * (cfg.redline_rpm - cfg.idle_rpm) * cfg.neutral_rev_share
     v = abs(speed_kmh)
     tops = cfg.gear_top_kmh
     low_kmh = 0.0
@@ -40,11 +40,11 @@ def engine_rpm(speed_kmh: float, throttle: float, gear: str, cfg: SoundConfig) -
             break
         low_kmh = top
     else:
-        top = tops[-1] * 1.4  # last gear runs on
+        top = tops[-1] * cfg.last_gear_stretch  # the last gear runs on
     share = (v - low_kmh) / (top - low_kmh) if top > low_kmh else 0.0
     start = cfg.idle_rpm if low_kmh == 0.0 else cfg.upshift_rpm
-    rpm = start + share * (cfg.redline_rpm * 0.85 - start)
-    rpm += throttle * 400.0 * (1.0 - share)  # pulling hard holds the revs a bit higher
+    rpm = start + share * (cfg.redline_rpm * cfg.gear_end_share - start)
+    rpm += throttle * cfg.pull_rpm * (1.0 - share)  # pulling hard holds the revs higher
     return max(cfg.idle_rpm, min(cfg.redline_rpm, rpm))
 
 

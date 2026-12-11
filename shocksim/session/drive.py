@@ -66,10 +66,10 @@ class VehicleControlSystem(BaseSystem):
         s = self.state
         c = s.control
         if c.shift:
-            before = self.gears.gear
+            before, refused = self.gears.gear, self.gears.refused
             if self.gears.shift(c.shift, s.speed_kmh):
                 log.info("gear %s -> %s", before, self.gears.gear)
-            elif s.speed_kmh > self.gears.max_shift_speed_kmh:
+            elif self.gears.refused > refused:  # too fast (not: already in D or R)
                 s.hint = "Slow down to change gear"
                 s.hint_until_s = ctx.clock.sim_time_s + self.hint_s
         s.gear = self.gears.gear

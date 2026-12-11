@@ -406,6 +406,10 @@ class SoundConfig:
     gear_top_kmh: list[float]  # the automatic gearbox's shift-up speeds (engine sound only)
     upshift_rpm: float  # rpm just after a shift up
     engine_idle_level: float  # engine loudness at idle without throttle (0-1)
+    neutral_rev_share: float  # in N, full pedal revs to this share of idle..redline
+    pull_rpm: float  # full pedal holds the revs this much higher (fades over the gear)
+    gear_end_share: float  # share of the redline reached at the top of a gear
+    last_gear_stretch: float  # the last gear runs to its top speed times this
     road_full_kmh: float  # road rumble at full volume from this speed
     wind_full_kmh: float  # wind at full volume from this speed (grows with speed squared)
     screech_brake_from: float  # brake pedal share where tyres start to screech
@@ -419,7 +423,19 @@ class SoundConfig:
         layers = self.engine_layers_rpm
         require(len(layers) >= 2 and layers == sorted(layers), "engine_layers_rpm: >= 2, rising")
         require(0 < self.idle_rpm < self.upshift_rpm < self.redline_rpm, "rpm order wrong")
-        require(self.gear_top_kmh == sorted(self.gear_top_kmh), "gear_top_kmh: rising")
+        tops = self.gear_top_kmh
+        require(
+            len(tops) >= 1
+            and tops[0] > 0
+            and all(a < b for a, b in zip(tops, tops[1:], strict=False)),
+            "gear_top_kmh: at least one speed, positive and strictly rising",
+        )
+        require(
+            all(a < b for a, b in zip(layers, layers[1:], strict=False)),
+            "engine_layers_rpm: strictly rising",
+        )
+        require(0 < self.gear_end_share <= 1, "gear_end_share: must be 0-1")
+        require(self.last_gear_stretch > 1, "last_gear_stretch: must be above 1")
         require(0 < self.screech_brake_from < 1, "screech_brake_from: must be 0-1")
         require(self.screech_side_mps2 < self.screech_side_full_mps2, "screech_side_*: order")
 

@@ -17,7 +17,7 @@ PROJECT_CONTEXT, and ask the owner only for things a person must do or judge.
 | Baselines | 2 min eyes closed + 2 min eyes open (already in session.yaml) | The owner or study lead asks for 30 s |
 | Photodiode input | Square on screen now; input route decided in M4 with the owner | The owner says which device the eego has free (AUX channel or Arduino) |
 | Repo visibility | Public while there is no participant data | Remind the owner to make it private before the first real participant (M5) |
-| Sound | pygame mixer, free sounds only (CC0 or self-made), stored in `assets/sounds/` with their licence in `assets/sounds/LICENSES.md` | Never pay for assets without asking |
+| Sound | pygame mixer; sounds synthesised with numpy at start (devices/audio.py), no files, no licences | Never pay for assets without asking |
 
 ## M2: A playable driving game first (owner's priority, 2026-12-11)
 Goal: a game that is good to drive for 30 minutes before any shock event is built: a dense,

@@ -66,6 +66,10 @@ sound:
   gear_top_kmh: [20, 40, 65, 95, 130]   # 6 gears; above the last the 6th stays in
   upshift_rpm: 1700
   engine_idle_level: 0.35
+  neutral_rev_share: 0.7     # N: full pedal revs to 70% of the way to the redline
+  pull_rpm: 400              # full pedal holds the revs a bit higher
+  gear_end_share: 0.85       # each gear ends at 85% of the redline
+  last_gear_stretch: 1.4
   road_full_kmh: 100
   wind_full_kmh: 140
   screech_brake_from: 0.75   # hard braking ...
