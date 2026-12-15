@@ -27,11 +27,60 @@ SYNC_JITTER_MS = 5.0      # clock offset must be stable within this to count as 
 LABRECORDER_PORT = 22345  # LabRecorder remote-control port (RCSEnabled)
 
 
+EEGO_REC_DIR = r"C:\Users\neuro\Documents\Eego\recording"
+REC_ACTIVE_S = 6.0   # a recording file changed within this many seconds = eego is recording
+
+
+class EegoRecWatcher:
+    """Is eego writing a recording (.cnt) right now?  eego has no API, so we watch its
+    recording folder: a file that is created or grows while we watch means 'recording'."""
+
+    def __init__(self, folder=EEGO_REC_DIR):
+        self.folder = folder
+        self.t0 = time.time()
+        self.seen = {}        # path -> (size, last time we saw it change)
+        self.current = None   # newest file that changed while we watched
+        self.known = False
+        self.result = dict(state="unknown", file="", size_mb=0.0, age=None)
+
+    def poll(self):
+        import os
+        now = time.time()
+        try:
+            names = [e for e in os.scandir(self.folder) if e.is_file() and e.name.lower().endswith(".cnt")]
+        except OSError:
+            self.result = dict(state="unknown", file="", size_mb=0.0, age=None)
+            return
+        for e in names:
+            try:
+                st = os.stat(e.path)  # real size even while eego holds the file open
+            except OSError:
+                continue
+            size, mtime = st.st_size, st.st_mtime
+            prev = self.seen.get(e.path)
+            if prev is None:
+                # first look: only counts as a live recording if it is clearly fresh
+                self.seen[e.path] = (size, now if (now - mtime) < REC_ACTIVE_S or (mtime > self.t0) else 0.0)
+            elif size != prev[0] or mtime > self.t0 and (now - mtime) < REC_ACTIVE_S:
+                self.seen[e.path] = (size, now)
+            if self.seen[e.path][1] and (self.current is None or self.seen[e.path][1] >= self.seen.get(self.current, (0, 0))[1]):
+                self.current = e.path
+        if self.current and self.current in self.seen:
+            size, changed = self.seen[self.current]
+            age = now - changed
+            state = "recording" if age < REC_ACTIVE_S else "idle"
+            self.result = dict(state=state, file=os.path.basename(self.current),
+                               size_mb=size / 1e6, age=age)
+        else:
+            self.result = dict(state="idle", file="", size_mb=0.0, age=None)
+
+
 class Monitor(threading.Thread):
     """Background thread: finds streams, pulls data, measures clock offsets."""
 
-    def __init__(self):
+    def __init__(self, eego_dir=EEGO_REC_DIR):
         super().__init__(daemon=True)
+        self.eego = EegoRecWatcher(eego_dir)
         self.lock = threading.Lock()
         self.me = socket.gethostname()
         self.inlets = {}      # uid -> dict(inlet, info, last_data, rate, count, offsets)
@@ -63,6 +112,7 @@ class Monitor(threading.Thread):
             except Exception:
                 infos = []
             now = time.time()
+            self.eego.poll()
             with self.lock:
                 self.seen = {i.uid(): i for i in infos}
                 self.idle_eego = any(i.type().lower() == "idle" for i in infos)
@@ -139,7 +189,7 @@ class Monitor(threading.Thread):
                         game_hosts=sorted(game_hosts), me=self.me,
                         idle_eego=self.idle_eego, labrecorder=self.labrecorder,
                         marker=marker, marker_age=(now - mtime) if mtime else None,
-                        marker_count=self.marker_count,
+                        marker_count=self.marker_count, eego_rec=dict(self.eego.result),
                         streams=[(i.name(), i.hostname(), i.type(), i.channel_count())
                                  for i in self.seen.values()])
         return evaluate(snap)
@@ -210,6 +260,7 @@ def run_text(mon):
               f"SYNC {f(s['sync'])} | EEG none", end="")
         print(f" | game host {','.join(s['game_hosts']) or 'none'}"
               f" | offset {s['clock_offset'] if s['clock_offset'] is None else round(s['clock_offset'], 2)} ms"
+              f" | eego rec {s['eego_rec']['state']} {s['eego_rec']['size_mb']:.1f}MB"
               f" | last marker {s['marker'] or '-'} | {s['hint']}", flush=True)
         time.sleep(1.5)
 
@@ -256,7 +307,8 @@ def run_window(mon, extra=None):
     for i, (key, title, sub) in enumerate([
             ("connect", "1  CONNECT", "game PC found on network"),
             ("detect", "2  DETECT", "EEG + game data flowing"),
-            ("sync", "3  SYNC", "clocks aligned")]):
+            ("sync", "3  SYNC", "clocks aligned"),
+            ("eego", "4  EEGO REC", "eego recording")]):
         box = tk.Frame(steps, bg="white", highlightthickness=2, highlightbackground=GREY)
         box.grid(row=0, column=i, padx=5, sticky="nsew")
         steps.columnconfigure(i, weight=1)
@@ -273,7 +325,8 @@ def run_window(mon, extra=None):
     tk.Label(table, text="Streams", font=("Segoe UI", 11, "bold"), bg="white").grid(
         row=0, column=0, sticky="w", columnspan=3)
     names = [("EEG", "EEG amplifier (eego)"), ("DrivingGameTelemetry", "Game telemetry"),
-             ("DrivingGameMarkers", "Game markers"), ("DrivingGameLog", "Game event log")]
+             ("DrivingGameMarkers", "Game markers"), ("DrivingGameLog", "Game event log"),
+             ("EEGO_REC", "eego recording (.cnt)")]
     srow = {}
     for r, (key, label) in enumerate(names, start=1):
         d = tk.Label(table, text="●", font=("Segoe UI", 14), fg=GREY, bg="white")
@@ -302,7 +355,25 @@ def run_window(mon, extra=None):
         paint(step_w["connect"], s["connect"], "connected", "waiting")
         paint(step_w["detect"], s["detect"], "detected", "waiting")
         paint(step_w["sync"], s["sync"], "synced", "waiting")
+        er = s["eego_rec"]["state"]
+        ebox, edot, est = step_w["eego"]
+        ec = GREEN if er == "recording" else (AMBER if er == "idle" else GREY)
+        ebox.configure(highlightbackground=ec)
+        edot.configure(fg=ec)
+        est.configure(fg=ec, text={"recording": "recording", "idle": "not recording"}.get(er, "no folder"))
         for key, (d, v) in srow.items():
+            if key == "EEGO_REC":
+                er = s["eego_rec"]
+                if er["state"] == "recording":
+                    d.configure(fg=GREEN)
+                    v.configure(text=f"RECORDING  {er['file']}  {er['size_mb']:.1f} MB", fg="#202124")
+                elif er["state"] == "idle":
+                    d.configure(fg=AMBER)
+                    v.configure(text="NOT recording: press Record in eego (backup copy)", fg="#5f6368")
+                else:
+                    d.configure(fg=GREY)
+                    v.configure(text="eego recording folder not found", fg="#5f6368")
+                continue
             r = s["rows"].get(key)
             vis = key in s["visible_game"] or (key == "EEG" and r)
             if r and r["flowing"]:
@@ -356,8 +427,9 @@ def run_window(mon, extra=None):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--text", action="store_true", help="console output instead of a window")
+    ap.add_argument("--eego-dir", default=EEGO_REC_DIR, help="folder where eego writes its recordings")
     a = ap.parse_args()
-    m = Monitor()
+    m = Monitor(a.eego_dir)
     m.start()
     try:
         (run_text if a.text else run_window)(m)

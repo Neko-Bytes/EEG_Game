@@ -4,14 +4,18 @@ Study control: the whole EEG-laptop side in ONE window.
     python study_control.py
     (or double-click  Start_Study.bat  in the eeg_sync folder)
 
-  top    status of the link: 1 CONNECT game PC, 2 DETECT EEG + game data, 3 SYNC clocks
-  bottom recording: participant ID -> START RECORDING -> STOP -> ANALYZE
+  header   overall state + what to do next
+  steps    Connect (game PC) / Detect (EEG + game data) / Sync (clocks) / eego recording
+  right    Recording: participant ID -> Start recording -> Stop -> Analyze
 
-START RECORDING opens LabRecorder for you if needed, selects all streams, names the file
-(<raw>/sub-<P>/ses-<S>/eeg/..._run-<n>_eeg.xdf) and starts. It only unlocks when the three steps
-are green, so a recording can't be started with a missing stream or unsynced clocks.
-STOP closes the file safely. ANALYZE runs analyze_xdf.py on it and opens the results folder.
+Start recording opens LabRecorder for you if needed, selects all streams, names the file
+(<raw>/sub-<P>/ses-<S>/eeg/..._run-<n>_eeg.xdf) and starts. It only unlocks when Connect, Detect
+and Sync are green (or "Record even if not ready" is ticked). Stop closes the file safely.
+Analyze runs analyze_xdf.py on it and opens the results folder.
 Participant data stays on this laptop (raw/ and results/ are git-ignored).
+
+The drawing is in sync_view.py (look only); the checks are in sync_status.py;
+LabRecorder control is in lab_recorder.py; this file connects them.
 """
 
 import argparse
@@ -20,215 +24,269 @@ import subprocess
 import sys
 import threading
 import time
+import tkinter as tk
 from pathlib import Path
+from tkinter import messagebox
 
 import sync_status
+import sync_view
 from lab_recorder import DEFAULT_ROOT, LabRecorder, RecorderError, VALID_ID
+from sync_view import FlatButton
 
 HERE = Path(__file__).resolve().parent
 RESULTS = Path("C:/DrivingEEG_Study/results")
+KIND_TEXT = {"real": "Real eego amplifier", "fake": "FAKE test signal",
+             "unknown": "Unknown source", "none": "No EEG stream"}
 
 
-def build_panel(rec, results_root):
-    def build(root, GREEN, AMBER, RED, beep):
-        import tkinter as tk
-        from tkinter import messagebox
+def run(rec, mon, results_root):
+    root = tk.Tk()
+    root.title("EEG + Game Sync")
+    st = dict(busy=False, msg="", msg_color="muted", last=None, started_markers=0,
+              alerted=False, analysis="", prev_ready=None, snap=None)
+    view = sync_view.SyncView(root, lambda: on_start(), lambda: on_stop())
 
-        GREY = "#9aa0a6"
-        top = root.winfo_toplevel()
-        st = dict(busy=False, msg="", msg_color="#5f6368", last=None, started_markers=0,
-                  alerted=False, analysis="")
+    try:
+        import winsound
+        beep = lambda ok: winsound.Beep(1200 if ok else 500, 250 if ok else 500)
+    except Exception:
+        beep = lambda ok: None
 
-        panel = tk.Frame(root, bg="white", highlightthickness=1, highlightbackground="#dadce0")
-        panel.pack(fill="x", padx=16, pady=(0, 12))
-        tk.Label(panel, text="Recording", font=("Segoe UI", 12, "bold"), bg="white").grid(
-            row=0, column=0, sticky="w", padx=10, pady=(8, 2), columnspan=4)
+    # extra buttons under Stop (the view itself stays untouched)
+    view.message.config(wraplength=700, justify="left")
+    foot = view.stop_btn.master
+    analyze_b = FlatButton(foot, "Analyze last recording", lambda: on_analyze(),
+                           "#5B6875", "#475360", view.f["bold"])
+    analyze_b.pack(fill="x", pady=(10, 0))
+    folder_b = FlatButton(foot, "Open recordings folder", lambda: on_folder(),
+                          "#5B6875", "#475360", view.f["bold"])
+    folder_b.pack(fill="x", pady=(6, 0))
 
-        def field(row, col, label, default, width):
-            tk.Label(panel, text=label, bg="white", font=("Segoe UI", 10)).grid(
-                row=row, column=col, sticky="w", padx=(10, 4))
-            v = tk.StringVar(value=default)
-            e = tk.Entry(panel, textvariable=v, width=width, font=("Segoe UI", 11))
-            e.grid(row=row, column=col + 1, sticky="w", pady=2)
-            return v, e
+    # ---- actions ----------------------------------------------------------
+    def pid():
+        return view.participant.get().strip()
 
-        pid, pid_e = field(1, 0, "Participant ID", "", 10)
-        ses, _ = field(1, 2, "Session", "1", 4)
-        task, _ = field(2, 0, "Task", "driving", 10)
-        force = tk.BooleanVar(value=False)
-        tk.Checkbutton(panel, text="record even if not ready", variable=force, bg="white",
-                       font=("Segoe UI", 9), fg="#5f6368").grid(row=2, column=2, columnspan=2, sticky="w")
+    def do_start():
+        s = st["snap"]
+        meta = dict(sync_offset_ms=s["clock_offset"], sync_jitter_ms=s["jitter"],
+                    eego_recording=s["eego_rec"]["state"] == "recording",
+                    streams=[f"{n} @ {h}" for n, h, _, _ in s["streams"]])
+        try:
+            path = rec.start(pid(), view.session.get().strip() or "1",
+                             view.task.get().strip() or "driving", meta)
+            st["started_markers"], st["alerted"] = s["marker_count"], False
+            st["msg"], st["msg_color"] = "", "muted"
+        except RecorderError as exc:
+            st["msg"], st["msg_color"] = f"Could not start: {exc}", "bad"
+        finally:
+            st["busy"] = False
 
-        btn_row = tk.Frame(panel, bg="white")
-        btn_row.grid(row=3, column=0, columnspan=4, sticky="we", padx=10, pady=8)
-        start_b = tk.Button(btn_row, text="START RECORDING", font=("Segoe UI", 13, "bold"),
-                            bg=GREEN, fg="white", activebackground=GREEN, relief="flat", padx=14, pady=8)
-        stop_b = tk.Button(btn_row, text="STOP", font=("Segoe UI", 13, "bold"),
-                           bg=RED, fg="white", activebackground=RED, relief="flat", padx=14, pady=8)
-        start_b.pack(side="left")
-        stop_b.pack(side="left", padx=8)
+    def do_stop():
+        try:
+            path = rec.stop()
+            st["last"] = path
+            st["msg"], st["msg_color"] = f"Saved {path.name} ({rec.size_mb():.1f} MB)", "ok"
+        except RecorderError as exc:
+            st["msg"], st["msg_color"] = f"Stop problem: {exc}", "bad"
+        finally:
+            st["busy"] = False
 
-        state = tk.Label(panel, text="Not recording", font=("Segoe UI", 12, "bold"), bg="white", fg=GREY,
-                         anchor="w")
-        state.grid(row=4, column=0, columnspan=4, sticky="we", padx=10)
-        detail = tk.Label(panel, text="", font=("Consolas", 10), bg="white", fg="#202124", anchor="w",
-                          justify="left")
-        detail.grid(row=5, column=0, columnspan=4, sticky="we", padx=10)
-        warn = tk.Label(panel, text="", font=("Segoe UI", 10), bg="white", fg=AMBER, anchor="w",
-                        justify="left", wraplength=560)
-        warn.grid(row=6, column=0, columnspan=4, sticky="we", padx=10)
+    def on_start():
+        if st["busy"] or rec.recording or not view.start_btn.enabled:
+            return
+        st["busy"] = True
+        st["msg"], st["msg_color"] = "Starting: opening LabRecorder, selecting streams...", "warn"
+        threading.Thread(target=do_start, daemon=True).start()
 
-        after_row = tk.Frame(panel, bg="white")
-        after_row.grid(row=7, column=0, columnspan=4, sticky="we", padx=10, pady=(4, 8))
-        analyze_b = tk.Button(after_row, text="Analyze last recording", font=("Segoe UI", 10))
-        folder_b = tk.Button(after_row, text="Open recordings folder", font=("Segoe UI", 10))
-        analyze_b.pack(side="left")
-        folder_b.pack(side="left", padx=8)
-        analysis = tk.Label(panel, text="", font=("Segoe UI", 9), bg="white", fg="#5f6368",
-                            anchor="w", justify="left", wraplength=580)
-        analysis.grid(row=8, column=0, columnspan=4, sticky="we", padx=10, pady=(0, 8))
+    def on_stop():
+        if st["busy"] or not rec.recording:
+            return
+        st["busy"] = True
+        st["msg"], st["msg_color"] = "Stopping and closing the file safely...", "warn"
+        threading.Thread(target=do_stop, daemon=True).start()
 
-        snap = {"s": None}
+    def run_analysis(path):
+        out = results_root / path.stem.replace("_eeg", "")
+        st["analysis"] = f"Analyzing {path.name} ..."
+        try:
+            r = subprocess.run([sys.executable, str(HERE / "analyze_xdf.py"), str(path), "--out", str(out)],
+                               capture_output=True, text=True, timeout=900)
+            tail = "\n".join((r.stdout or r.stderr).strip().splitlines()[-4:])
+            st["analysis"] = (f"Analysis done: {out}\n{tail}" if r.returncode == 0
+                              else f"Analysis failed:\n{tail}")
+            if r.returncode == 0:
+                os.startfile(out)
+        except Exception as exc:
+            st["analysis"] = f"Analysis failed: {exc}"
 
-        def set_msg(text, color="#5f6368"):
-            st["msg"], st["msg_color"] = text, color
+    def on_analyze():
+        p = st["last"] or rec.path
+        if not p or rec.recording or not analyze_b.enabled:
+            return
+        threading.Thread(target=run_analysis, args=(Path(p),), daemon=True).start()
 
-        def do_start():
-            s = snap["s"]
-            meta = dict(sync_offset_ms=s["clock_offset"], sync_jitter_ms=s["jitter"],
-                        streams=[f"{n} @ {h}" for n, h, _, _ in s["streams"]])
-            try:
-                path = rec.start(pid.get().strip(), ses.get().strip() or "1",
-                                 task.get().strip() or "driving", meta)
-                st["started_markers"] = s["marker_count"]
-                st["alerted"] = False
-                set_msg(f"Recording to {path.name}", GREEN)
-            except RecorderError as exc:
-                set_msg(f"Could not start: {exc}", RED)
-            finally:
-                st["busy"] = False
+    def on_folder():
+        rec.root.mkdir(parents=True, exist_ok=True)
+        os.startfile(rec.root)
 
-        def do_stop():
-            try:
-                path = rec.stop()
-                st["last"] = path
-                set_msg(f"Saved {path.name}  ({rec.size_mb():.1f} MB)", GREEN)
-            except RecorderError as exc:
-                set_msg(f"Stop problem: {exc}", RED)
-            finally:
-                st["busy"] = False
+    def on_close():
+        if rec.recording and not messagebox.askyesno(
+                "Recording in progress",
+                "A recording is running. Closing this window does NOT stop LabRecorder, but you "
+                "will lose the Stop button. Close anyway?"):
+            return
+        root.destroy()
+    root.protocol("WM_DELETE_WINDOW", on_close)
 
-        def on_start():
-            if st["busy"] or rec.recording:
-                return
-            if not VALID_ID.match(pid.get().strip()):
-                set_msg("Enter a participant ID first (letters/digits/-/_, e.g. P01).", RED)
-                return
-            st["busy"] = True
-            set_msg("Starting: opening LabRecorder, selecting streams...", AMBER)
-            threading.Thread(target=do_start, daemon=True).start()
+    # ---- state -> view ---------------------------------------------------
+    def tick():
+        s = mon.snapshot()
+        st["snap"] = s
+        rows, er = s["rows"], s["eego_rec"]
+        ready = s["connect"] and s["detect"] and s["sync"]
+        fake = s["eeg_kind"] == "fake"
+        names = [n for n, _, _, _ in s["streams"]]
+        kinds = [(n, ty) for n, _, ty, _ in s["streams"]]   # eego has an EEG and a Markers stream of the same name
+        warns = []
+        if "FakeEEG" in names:
+            warns.append("Test stream 'FakeEEG' is on the network and would be recorded.")
+        dup = sorted({n for n, ty in kinds if kinds.count((n, ty)) > 1})
+        if dup:
+            warns.append("Same stream from two computers: " + ", ".join(dup) + ".")
 
-        def on_stop():
-            if st["busy"] or not rec.recording:
-                return
-            st["busy"] = True
-            set_msg("Stopping and closing the file safely...", AMBER)
-            threading.Thread(target=do_stop, daemon=True).start()
-
-        def run_analysis(path):
-            out = results_root / path.stem.replace("_eeg", "")
-            st["analysis"] = f"Analyzing {path.name} ..."
-            try:
-                r = subprocess.run([sys.executable, str(HERE / "analyze_xdf.py"), str(path), "--out", str(out)],
-                                   capture_output=True, text=True, timeout=900)
-                tail = "\n".join((r.stdout or r.stderr).strip().splitlines()[-6:])
-                st["analysis"] = (f"Done. Results in {out}\n{tail}" if r.returncode == 0
-                                  else f"Analysis failed:\n{tail}")
-                if r.returncode == 0:
-                    os.startfile(out)
-            except Exception as exc:
-                st["analysis"] = f"Analysis failed: {exc}"
-
-        def on_analyze():
-            p = st["last"] or rec.path
-            if not p or rec.recording:
-                st["analysis"] = "Nothing to analyze yet (finish a recording first)."
-                return
-            threading.Thread(target=run_analysis, args=(Path(p),), daemon=True).start()
-
-        def on_folder():
-            rec.root.mkdir(parents=True, exist_ok=True)
-            os.startfile(rec.root)
-
-        start_b.configure(command=on_start)
-        stop_b.configure(command=on_stop)
-        analyze_b.configure(command=on_analyze)
-        folder_b.configure(command=on_folder)
-
-        def on_close():
-            if rec.recording and not messagebox.askyesno(
-                    "Recording in progress",
-                    "A recording is running. Closing this window does NOT stop LabRecorder, but you "
-                    "will lose the Stop button here. Close anyway?"):
-                return
-            top.destroy()
-        top.protocol("WM_DELETE_WINDOW", on_close)
-
-        def tick(s):
-            snap["s"] = s
-            ready = s["connect"] and s["detect"] and s["sync"]
-            valid = bool(VALID_ID.match(pid.get().strip()))
-            warns = []
-            names = [n for n, _, _, _ in s["streams"]]
-            if "FakeEEG" in names:
-                warns.append("Test stream 'FakeEEG' is on the network and would be recorded.")
-            dup = sorted({n for n in names if names.count(n) > 1})
-            if dup:
-                warns.append("Same stream name from two computers: " + ", ".join(dup)
-                             + " (close the extra sender).")
-            warn.configure(text="\n".join(warns))
-            can = (ready or force.get()) and valid and not st["busy"] and not rec.recording
-            start_b.configure(state="normal" if can else "disabled",
-                              bg=GREEN if can else "#b7c9bc")
-            stop_b.configure(state="normal" if rec.recording and not st["busy"] else "disabled",
-                             bg=RED if rec.recording and not st["busy"] else "#d9b4af")
-            analyze_b.configure(state="normal" if (st["last"] or rec.path) and not rec.recording else "disabled")
-            if rec.recording:
-                el = int(time.time() - rec.started_at)
-                mk = s["marker_count"] - st["started_markers"]
-                state.configure(text=f"●  RECORDING   {el // 60:02d}:{el % 60:02d}", fg=RED)
-                detail.configure(text=f"file  {rec.size_mb():.1f} MB    game markers captured  {mk}\n{rec.path}")
-                if not (s["connect"] and s["detect"]):
-                    if not st["alerted"]:
-                        st["alerted"] = True
-                        beep(False)
-                    warn.configure(fg=RED, text="A STREAM WENT QUIET during the recording: "
-                                   + s["hint"] + "\n" + warn.cget("text"))
-                else:
-                    warn.configure(fg=AMBER)
+        # overall
+        if rec.recording:
+            if s["connect"] and s["detect"]:
+                view.set_overall("ok", "Recording", "Recording in progress.")
             else:
-                state.configure(text="Not recording" if not st["busy"] else "Working...", fg=GREY)
-                detail.configure(text=(str(st["last"]) if st["last"] else ""))
-                warn.configure(fg=AMBER)
-                if not ready and not force.get():
-                    st["msg"] = st["msg"] or "Start unlocks when CONNECT, DETECT and SYNC are all green."
-            if not st["busy"] and not rec.recording and not st["msg"]:
-                set_msg("Ready: enter the participant ID and press START." if ready else "", "#5f6368")
-            analysis.configure(text=(st["msg"] + ("\n" if st["analysis"] else "") + st["analysis"]).strip(),
-                               fg=st["msg_color"])
-        return tick
-    return build
+                view.set_overall("bad", "Stream lost", "A stream went quiet: " + s["hint"])
+                if not st["alerted"]:
+                    st["alerted"] = True
+                    beep(False)
+        elif ready and fake:
+            view.set_overall("warn", "Test mode", "EEG is a FAKE test signal, not your amplifier.")
+        elif ready:
+            view.set_overall("ok", "Ready", "In the Recording box: enter the participant ID, then Start.")
+        elif s["connect"] or s["eeg_ok"]:
+            view.set_overall("warn", "Almost", s["hint"])
+        else:
+            view.set_overall("bad", "Not ready", s["hint"])
+
+        # steps
+        view.set_step("connect", "ok" if s["connect"] else "bad",
+                      "Connected" if s["connect"] else "Not found")
+        game_live = bool(s["tele"] and s["tele"]["flowing"])
+        if s["detect"]:
+            view.set_step("detect", "ok", "Detected")
+        elif s["eeg_ok"] or game_live:
+            view.set_step("detect", "warn", "EEG only" if s["eeg_ok"] else "Game only")
+        else:
+            view.set_step("detect", "idle", "Waiting")
+        view.set_step("sync", "ok" if s["sync"] else "idle", "Synced" if s["sync"] else "Waiting")
+        view.set_step("eego", {"recording": "ok", "idle": "warn"}.get(er["state"], "idle"),
+                      {"recording": "Recording", "idle": "Not recording"}.get(er["state"], "No folder"))
+
+        # streams
+        eeg = s["eeg"]
+        if eeg and eeg["flowing"]:
+            view.set_stream("eeg", "warn" if fake else "ok", "Fake" if fake else "Live",
+                            f"{eeg['rate']:.0f} Hz, {eeg['host']}")
+        elif eeg:
+            view.set_stream("eeg", "warn", "No data yet", "Stream found")
+        elif s["idle_eego"]:
+            view.set_stream("eeg", "warn", "Idle", "eego open, not acquiring")
+        else:
+            view.set_stream("eeg", "bad", "Missing")
+        tele = s["tele"]
+        if tele and tele["flowing"]:
+            view.set_stream("telemetry", "ok", "Live", f"{tele['rate']:.0f} Hz, {tele['host']}")
+        elif tele:
+            view.set_stream("telemetry", "warn", "No data yet", "Stream found")
+        else:
+            view.set_stream("telemetry", "bad", "Missing")
+        mk = rows.get("DrivingGameMarkers")
+        if mk:
+            n = s["marker_count"]
+            view.set_stream("markers", "ok", "Live",
+                            f"{n} so far" if n else "Waiting for the first event")
+        else:
+            view.set_stream("markers", "bad", "Missing")
+        view.set_stream("events", "ok" if "DrivingGameLog" in rows else "bad",
+                        "Live" if "DrivingGameLog" in rows else "Missing",
+                        "Stream found" if "DrivingGameLog" in rows else "")
+        if er["state"] == "recording":
+            view.set_stream("cnt", "ok", "Recording", f"{er['file']}, {er['size_mb']:.1f} MB")
+        elif er["state"] == "idle":
+            view.set_stream("cnt", "warn", "Off", "Press Record in eego")
+        else:
+            view.set_stream("cnt", "idle", "No folder", "eego recording folder not found")
+
+        # details
+        pc = ("this laptop (test)" if s["same_pc"] else ", ".join(s["game_hosts"])) or "–"
+        off = s["clock_offset"]
+        view.set_detail("source", KIND_TEXT[s["eeg_kind"]])
+        view.set_detail("pc", pc)
+        view.set_detail("offset", "–" if off is None else f"{off:.1f} ms")
+        view.set_detail("jitter", "–" if s["jitter"] is None else f"{s['jitter']:.2f} ms")
+        age = s["marker_age"]
+        view.set_detail("marker", "–" if not s["marker"] else
+                        f"{s['marker']}, {age:.0f} s ago" if age is not None else s["marker"])
+        view.set_detail("labrecorder", "Open" if s["labrecorder"] else "Not open (opens on Start)")
+
+        # recording box
+        valid = bool(VALID_ID.match(pid()))
+        can = (ready or view.force.get()) and valid and not st["busy"]
+        secs = (time.time() - rec.started_at) if rec.recording else 0
+        if rec.recording:
+            got = s["marker_count"] - st["started_markers"]
+            note = (f"Recording {pid()}, session {view.session.get()}\n"
+                    f"{rec.size_mb():.1f} MB, {got} game markers. "
+                    f"eego recording: {'yes' if er['state'] == 'recording' else 'NO'}")
+        elif st["msg"]:
+            note = st["msg"]
+        elif not pid():
+            note = "Enter a participant ID to start."
+        elif pid() and not valid:
+            note = "Use letters, digits, - or _ only (e.g. P01)."
+        elif not ready and not view.force.get():
+            note = "Waiting for Connect, Detect and Sync."
+        else:
+            note = "Ready to record." + (
+                "\neego is not recording: press Record there first." if er["state"] != "recording" else "")
+        if not rec.recording and warns:
+            note += "\n" + "\n".join(warns)
+        if st["analysis"]:
+            note += "\n" + st["analysis"]
+        view.set_recording(rec.recording, can and not rec.recording, note, secs)
+        analyze_b.set_enabled(bool((st["last"] or rec.path) and not rec.recording and not st["busy"]))
+        folder_b.set_enabled(True)
+
+        if st["prev_ready"] is not None and st["prev_ready"] != ready and not rec.recording:
+            beep(ready)
+        st["prev_ready"] = ready
+        root.title(("Recording" if rec.recording else "Ready" if ready else "Not ready")
+                   + " - EEG + Game Sync")
+        root.after(700, tick)
+
+    root.update_idletasks()
+    w = max(980, root.winfo_reqwidth())
+    h = min(root.winfo_reqheight() + 150, root.winfo_screenheight() - 80)
+    root.geometry(f"{w}x{h}+30+10")
+    root.minsize(root.winfo_reqwidth(), min(h, 600))
+    tick()
+    root.mainloop()
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=DEFAULT_ROOT, help="where recordings go (default: the study raw/ folder)")
     ap.add_argument("--results", default=str(RESULTS), help="where analysis output goes")
+    ap.add_argument("--eego-dir", default=sync_status.EEGO_REC_DIR, help="folder where eego writes recordings")
     a = ap.parse_args()
     rec = LabRecorder(root=a.root)
-    mon = sync_status.Monitor()
+    mon = sync_status.Monitor(a.eego_dir)
     mon.start()
-    sync_status.run_window(mon, extra=build_panel(rec, Path(a.results)))
+    run(rec, mon, Path(a.results))
 
 
 if __name__ == "__main__":
