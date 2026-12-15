@@ -28,7 +28,7 @@ claude
 3. Claude asks you only for things a person must do: drive, look, listen, approve a push.
 4. When a piece is merged, type `/clear` before the next one. A fresh conversation keeps
    Claude sharp and uses far fewer tokens. Everything it needs is in the repo docs.
-5. `/end-session` when you stop for the day (checks, work log, PR).
+5. `/end-session` when you stop for the day (checks, work log, push, merge).
 
 Good to know:
 - `/usage` shows how much you have used. `/context` shows what fills the conversation.
@@ -36,7 +36,7 @@ Good to know:
 - Press Esc to stop Claude if it heads the wrong way; `/rewind` undoes the last steps.
 - Helpers Claude uses by itself: `python tools/status.py` (session snapshot), `python
   tools/check.py` (format + lint + tests in one line), and two subagents in `.claude/agents/`:
-  `reviewer` (checks a change once before the PR) and `log-analyst` (long run logs only).
+  `reviewer` (checks a change once before the merge) and `log-analyst` (long run logs only).
 - Hooks (in `.claude/settings.json`): at start, `python` is pointed at the repo's `.venv`; after
   every file edit, the Python file is formatted and lint problems go straight back to Claude.
   The git pre-commit hook in `.githooks/` blocks commits that fail the checks.

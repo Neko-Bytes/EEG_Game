@@ -70,6 +70,10 @@ Tests must run without CARLA, pygame or pylsl installed (CI has none of them).
   .venv, use `.venv/Scripts/python`). Run commands from the repo root without a `cd ... &&` prefix so they match the allowed-command list.
 - Plan before code for anything over ~50 lines: list the files you'll touch and the "Done when"
   checks, then build in small steps (pure logic + test first, CARLA/pygame glue second).
+- Past sessions burned most tokens on: whole-file `cat`s of several modules at once, Reading big
+  screenshots (up to 400 KB each, twice) and the CARLA `list_skills` dump (22 KB). Grep for the
+  symbol first, shrink or crop a screenshot before Reading it (one per question), call
+  `list_skills` with a `group` only when the skill name is not already known.
 - Read only what you need: grep/glob first, then the lines you need (offset/limit), not whole
   files. Don't re-read files you just edited. Never paste whole logs or large diffs.
 - Quiet output: `-q`, `--tb=short`, `| tail -30`. Short run logs: read their last lines;
