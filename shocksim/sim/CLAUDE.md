@@ -117,3 +117,10 @@ same PR, so no session has to rediscover it. Facts only, with the date measured.
   Collision `other_actor.type_id` for walls/props is `static.prop.*` etc. A car pushing against a
   barrier fires hits again and again: merge with a sliding window (core/incidents.Cooldown).
   Marker-to-listener delay over LSL on the same PC: 0.3 ms median.
+- Cars beyond the hybrid-physics radius (`traffic.hybrid_physics_radius_m`, 70 m) report velocity 0
+  in the world snapshot because they are moved without physics (2026-12-15): a "stop at 70 m
+  from the driver" in a log is this, not a real stop. Use the distance driven (`DrivenSpeed`).
+- Lane-invasion sensor on the ego costs ~3 ms of CARLA time per frame on Town12 (52% vs 70%
+  of frames at 29+, 90 s highway drive, 2026-12-15); `recording.lane_sensor` switches it off.
+- Town12 highway/forest roads have very few vehicle spawn points, so a bubble that only uses
+  spawn points leaves them empty. `traffic.ahead_road_spots` makes spots from the road ahead.

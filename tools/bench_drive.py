@@ -39,6 +39,13 @@ def main() -> int:
     p.add_argument("--tile-m", type=float, help="big maps: tile stream distance (0 = CARLA's)")
     p.add_argument("--active-m", type=float, help="big maps: actor active distance (0 = CARLA's)")
     p.add_argument("--cull-m", type=float, help="small objects culled beyond this (0 = never)")
+    p.add_argument("--lane-sensor", choices=["on", "off"], help="lane-invasion sensor on the car")
+    p.add_argument("--box", choices=["on", "off"], help="do-not-block-the-box rule")
+    p.add_argument("--incidents", choices=["on", "off"], help="collision etc. logging")
+    p.add_argument(
+        "--set", action="append", default=[], help="traffic.key=value or recording.key=value"
+    )
+    p.add_argument("--no-record", action="store_true", help="no LSL, no files")
     args = p.parse_args()
 
     cfg = load_config()
@@ -79,7 +86,26 @@ def main() -> int:
     d = replace(s.display, fullscreen=False)
     if args.dlss_pct is not None:
         d = replace(d, dlss_enabled=args.dlss_pct > 0, dlss_screen_pct=args.dlss_pct or 100.0)
-    cfg = replace(cfg, session=replace(s, carla=carla_cfg, traffic=t, display=d))
+    rec = s.recording
+    if args.lane_sensor:
+        rec = replace(rec, lane_sensor=args.lane_sensor == "on")
+    if args.incidents:
+        rec = replace(rec, incidents=args.incidents == "on")
+    if args.box == "off":
+        t = replace(t, box_look_m=0.0)
+    for item in args.set:
+        path, _, raw = item.partition("=")
+        section, _, key = path.partition(".")
+        target = {"traffic": t, "recording": rec}[section]
+        current = getattr(target, key)
+        value = (raw == "true") if isinstance(current, bool) else type(current)(raw)
+        if section == "traffic":
+            t = replace(t, **{key: value})
+        else:
+            rec = replace(rec, **{key: value})
+    if args.no_record:
+        rec = replace(rec, lsl=False, csv=False)
+    cfg = replace(cfg, session=replace(s, carla=carla_cfg, traffic=t, display=d, recording=rec))
 
     logs = Path(__file__).resolve().parents[1] / "logs"
     logs.mkdir(exist_ok=True)

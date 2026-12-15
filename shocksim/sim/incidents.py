@@ -34,16 +34,19 @@ class RawLaneInvasion:
 
 
 class IncidentSensors:
-    def __init__(self, collision: Any, lane: Any) -> None:
+    def __init__(self, collision: Any, lane: Any | None) -> None:
         self._collision = collision
         self._lane = lane
         self._hits: queue.SimpleQueue[RawCollision] = queue.SimpleQueue()
         self._lines: queue.SimpleQueue[RawLaneInvasion] = queue.SimpleQueue()
         collision.listen(self._on_collision)
-        lane.listen(self._on_lane)
+        if lane is not None:
+            lane.listen(self._on_lane)
 
     @classmethod
-    def spawn(cls, world: Any, actors: ActorRegistry, vehicle: Any) -> IncidentSensors:
+    def spawn(
+        cls, world: Any, actors: ActorRegistry, vehicle: Any, lane_sensor: bool = True
+    ) -> IncidentSensors:
         import carla
 
         library = world.get_blueprint_library()
@@ -54,14 +57,16 @@ class IncidentSensors:
                 library.find("sensor.other.collision"), tf, attach_to=vehicle, attachment_type=rigid
             )
         )
-        lane = actors.add(
-            world.spawn_actor(
-                library.find("sensor.other.lane_invasion"),
-                tf,
-                attach_to=vehicle,
-                attachment_type=rigid,
+        lane = None
+        if lane_sensor:
+            lane = actors.add(
+                world.spawn_actor(
+                    library.find("sensor.other.lane_invasion"),
+                    tf,
+                    attach_to=vehicle,
+                    attachment_type=rigid,
+                )
             )
-        )
         return cls(collision, lane)
 
     def _on_collision(self, event: Any) -> None:  # CARLA's thread
@@ -88,6 +93,8 @@ class IncidentSensors:
 
     def stop(self) -> None:
         for sensor in (self._collision, self._lane):
+            if sensor is None:
+                continue
             try:
                 sensor.stop()
             except RuntimeError:  # already gone

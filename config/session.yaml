@@ -148,6 +148,8 @@ traffic:
   vehicle_types: [car, van, truck, bus, motorcycle]
   exclude_vehicles: [ambulance, firetruck, dodgecop]   # kept for events (ambulance in M5)
   speed_difference_pct: 10.0   # cars drive 10% below the speed limit (negative = faster)
+  speed_spread_pct: 12.0       # drivers differ: speed difference 10 +- 12 % (some 2% over, some 22% under)
+  follow_spread_m: 1.5         # gap to the car ahead 2.5 +- 1.5 m
   follow_distance_m: 2.5       # gap cars keep to the car in front when stopped
   cyclist_speed_difference_pct: 60.0   # bikes at 40% of the speed limit (~20 km/h in town)
   cyclist_lane_offset_m: 0.6   # bikes ride towards the right edge of the lane
@@ -164,6 +166,8 @@ traffic:
   # Traffic bubble for big maps (recycle_far_m per map): cars, bikes and people left far
   # behind are moved to free spots around the driver (recycle_min_m..recycle_max_m, per map),
   # so the city stays alive wherever you drive. Stuck cars are moved the same way on every map.
+  ahead_step_m: 40.0           # spots along the road ahead (highways have few spawn points)
+  appear_far_m: 280.0          # beyond this distance traffic may appear even in view
   recycle_clearance_m: 15.0
   recycle_every_s: 2.0
   recycle_max_per_round: 3
@@ -194,6 +198,13 @@ traffic:
   # Do not block the box: a car about to enter a junction waits before it when the lane it
   # will leave by is full of queueing cars, so nobody sits in the junction until the light
   # ahead turns green. 0 turns the rule off.
+  # Traffic audit: every stop from speed to standstill within a few seconds, near the driver,
+  # is logged with its reason (red light, queue, person, held by the box rule, or none).
+  audit_range_m: 60.0          # inside the hybrid-physics radius; beyond it positions jump in steps
+  audit_from_mps: 5.0
+  audit_within_s: 2.5
+  audit_queue_gap_m: 12.0
+  audit_walker_m: 10.0
   box_every_s: 0.25
   box_look_m: 30.0
   box_pocket_m: 10.0
@@ -249,6 +260,8 @@ recording:
   source_id: driving_game_pc1
   telemetry_every_frames: 1
   marker_offset_s: 0.0         # + = later. Measured screen delay goes here (M4 timing test)
+  incidents: true              # collisions, hard braking, red lights run
+  lane_sensor: true            # LANE_INVASION markers; off if the frame rate needs it
   hard_brake_mps2: 7.0         # ~0.7 g; a normal stop is 2-4
   hard_brake_min_kmh: 20.0
   incident_cooldown_s: 3.0
@@ -262,7 +275,7 @@ maps:
     label: "Big map - Town 12 (10 x 10 km, lighter traffic)"
     about: "Downtown, suburbs and highways, long drives without repeating. Traffic is moved along with you, so it is thinner and less natural than Town 10, and frame rate dips more."
     settings:
-      carla: {map: Town12}
+      carla: {map: Town12, actor_active_distance_m: 300}  # 2026-12-15: far actors sleep; 40 walkers 72% -> 84% of frames at 29+
       ego:
         start_place: downtown
         start_places_xy_m:           # 2026-12-11: downtown has 25 junctions within 300 m;
@@ -271,14 +284,14 @@ maps:
       traffic:
         vehicles: 28
         cyclists: 5
-        walkers: 40
+        walkers: 25                  # 20 walking + active 300 m: 94.5%; 40 walking: 72-84%
         standing_people: 12
         min_spawn_distance_m: 30.0   # first spawn (before the first picture)
         max_spawn_distance_m: 400.0
-        recycle_far_m: 400.0         # well beyond recycle_max_m, or cars driving away bounce back
+        recycle_far_m: 450.0         # beyond recycle_max_m, or cars driving away bounce back
         recycle_min_m: 120.0
-        recycle_max_m: 250.0
-      game: {smooth_vehicles: 28, smooth_cyclists: 5, smooth_walkers: 40, smooth_standing: 12}
+        recycle_max_m: 380.0
+      game: {smooth_vehicles: 28, smooth_cyclists: 5, smooth_walkers: 25, smooth_standing: 12}
   Town10HD:
     label: "Downtown - Town 10 (small, busiest)"
     about: "A compact downtown and old town with parked cars; the whole city is full of traffic all the time."

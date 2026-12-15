@@ -17,6 +17,12 @@ anyone (or any AI session) can see what happened and revert a change if needed.
   `tools/recording_test.py` (autopilot 40 s, LSL listeners, a barrier dropped in front): marker
   arrival delay 0.3 ms median, telemetry 1201 of 1201 frames, files equal to the stream, collision
   logged as COLLISION_OBJECT cause=driver, 99.92% of frames at 29+ fps.
+- Later 2026-12-15 (m4a-logging): Town12 traffic/fps. Highway traffic: road-ahead spots + ring 120-380 m
+  (13.5 -> 15.9 cars within 300 m). fps: caused by 40 walking people (CPU), not the new code
+  (A/B runs); Town12 now 25 walkers + actors sleep beyond 300 m (94.5% in test). Lane sensor costs
+  ~3 ms (`recording.lane_sensor`). Drivers differ (speed/gap spread). `traffic audit` logs every
+  abrupt stop near the driver with its reason. `docs/TRAFFIC.md` has the research and numbers.
+  Owner: player.yaml still says 40 walkers: press "Use recommended traffic".
 - Open: real LabRecorder + eego check on the EEG laptop; photodiode timing test (sets
   `marker_offset_s`); the laptop's `analyze_xdf.py` needs our marker names; events themselves
   (M3) are next; owner has not yet tried m2-fixes.

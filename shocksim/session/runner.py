@@ -28,7 +28,7 @@ from ..sim.ego import EgoVehicle
 from ..sim.incidents import IncidentSensors
 from ..sim.stepper import PIPELINE_DELAY_FRAMES, PipelinedStepper
 from ..sim.traffic import CityTraffic, TrafficKeeper, road_spawn_points
-from ..sim.traffic_rules import JunctionClearer
+from ..sim.traffic_rules import JunctionClearer, StopAudit
 from .drive import (
     DisplaySystem,
     FrameStatsSystem,
@@ -108,9 +108,13 @@ def run_free_drive(
                 )
                 t = s.traffic
                 keep = [TrafficKeeperSystem(keeper, ego, t.recycle_every_s, t.nav_sample_every_s)]
-                if t.box_look_m > 0:
-                    clearer = JunctionClearer(sim.world, town, sim.traffic_manager, t)
-                    keep.append(JunctionSystem(clearer, city.vehicles, t.box_every_s))
+                clearer = JunctionClearer(sim.world, town, sim.traffic_manager, t, city.driver)
+                audit = StopAudit(sim.world, town, t)
+                keep.append(
+                    JunctionSystem(
+                        clearer, audit, city.vehicles, city.walkers, ego.vehicle.id, t.box_every_s
+                    )
+                )
             return sim, ego, keep
 
         if menu is None:
@@ -135,6 +139,22 @@ def run_free_drive(
         control: list[BaseSystem] = (
             [] if autopilot else [VehicleControlSystem(ego, state, gears, s.display.hint_s)]
         )
+        incident: list[BaseSystem] = (
+            [
+                IncidentSystem(
+                    IncidentSensors.spawn(
+                        sim.world, sim.actors, ego.vehicle, s.recording.lane_sensor
+                    ),
+                    sim.world,
+                    sim.world.get_map(),
+                    ego,
+                    state,
+                    s.recording,
+                )
+            ]
+            if s.recording.incidents
+            else []
+        )
         systems: list[BaseSystem] = [
             DisplaySystem(
                 Display(s.display, "shocksim - free drive", s.mirrors), state, photodiode
@@ -146,14 +166,7 @@ def run_free_drive(
             TelemetrySystem(
                 sim.world, ego, state, rec.telemetry, s.recording.telemetry_every_frames, event_ids
             ),
-            IncidentSystem(
-                IncidentSensors.spawn(sim.world, sim.actors, ego.vehicle),
-                sim.world,
-                sim.world.get_map(),
-                ego,
-                state,
-                s.recording,
-            ),
+            *incident,
             *control,
             SoundSystem(Audio(s.sound), state),
             WorldStepSystem(stepper, ego, state),

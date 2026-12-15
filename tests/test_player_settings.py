@@ -103,7 +103,7 @@ def test_a_saved_map_that_is_gone_falls_back_to_the_default(config_dir: Path) ->
 def test_a_map_profile_with_an_unknown_key_is_reported(config_dir: Path) -> None:
     path = config_dir / "session.yaml"
     text = path.read_text(encoding="utf-8").replace(
-        "carla: {map: Town12}", "carla: {map: Town12, mapp: 1}"
+        "carla: {map: Town12,", "carla: {map: Town12, mapp: 1,"
     )
     path.write_text(text, encoding="utf-8")
     with pytest.raises(ConfigError, match="maps.Town12"):

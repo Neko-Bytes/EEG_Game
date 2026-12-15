@@ -288,6 +288,7 @@ class CityTraffic:
     walkers: list[int] = field(default_factory=list)
     controllers: list[int] = field(default_factory=list)
     groups: list[list[int]] = field(default_factory=list)  # standing people, by group
+    driver: dict[int, tuple[float, float]] = field(default_factory=dict)  # car -> speed %, gap m
 
     @classmethod
     def spawn(
@@ -388,6 +389,10 @@ class CityTraffic:
                 tune_cyclist(sim.traffic_manager, actor, cfg)
             else:
                 self.vehicles.append(actor.id)
+                pct = cfg.speed_difference_pct + rng.uniform(-1, 1) * cfg.speed_spread_pct
+                gap = max(0.5, cfg.follow_distance_m + rng.uniform(-1, 1) * cfg.follow_spread_m)
+                self.driver[actor.id] = (pct, gap)
+                tune_driver(sim.traffic_manager, actor, pct, gap)
 
     def _spawn_walkers(
         self,
@@ -531,6 +536,7 @@ class TrafficKeeper:
         self._road_spots = list(road_spots)
         self._road_xy = [(p.location.x, p.location.y) for p in self._road_spots]
         self._road_z = [town.get_waypoint(p.location).transform.location.z for p in road_spots]
+        self._static_spots = len(self._road_spots)  # the rest are made along the road ahead
         self._hidden_half_angle_deg = hidden_half_angle_deg
         self._car_ring = SpotRing(cfg.recycle_min_m, cfg.recycle_max_m)
         self._walker_ring = SpotRing(cfg.recycle_min_m, cfg.walker_recycle_max_m)
@@ -555,6 +561,9 @@ class TrafficKeeper:
         }
         self.moves_per_actor: dict[int, int] = {}
         self._watch = StillWatch(cfg.stuck_after_s, cfg.still_speed_mps)
+        self._near_sum = 0  # how many cars are near the driver, summed over the rounds
+        self._near_n = 0
+        self._near_min = 10**6
         self.stuck_seen = 0  # cars that became stuck (moved or not)
         self._stuck_logged: set[int] = set()
         self.queued_at_red = 0  # long-still cars that were only queueing at a red light
@@ -616,12 +625,23 @@ class TrafficKeeper:
         cfg = self._cfg
         self._attach_pending_walkers()
         hidden = self._sight(view, eye)
+        if self.bubble:
+            self._add_ahead_spots(eye)
+
+        def appear(p: tuple[float, float]) -> bool:
+            """May a car appear here: far away (a dot), or hidden from the driver."""
+            return view.distance(p) >= cfg.appear_far_m or hidden(p)
+
         cars = list(self._sim.world.get_actors(self._traffic.vehicles + self._traffic.cyclists))
         cars_xy = []
         for car in cars:
             loc = car.get_location()
             cars_xy.append((loc.x, loc.y))
             self._ground_z[cars_xy[-1]] = loc.z
+        near = sum(1 for p in cars_xy if view.distance(p) < 300.0)
+        self._near_sum += near
+        self._near_n += 1
+        self._near_min = min(self._near_min, near)
         self._check_moved_cars(cars, cars_xy, now_s)
         budget = cfg.recycle_max_per_round
 
@@ -649,7 +669,7 @@ class TrafficKeeper:
         ]
         budget -= self._move_cars(cars, cars_xy, view, hidden, budget, now_s, movers)
         if self.bubble and budget > 0:
-            budget -= self._move_cars(cars, cars_xy, view, hidden, budget, now_s, None)
+            budget -= self._move_cars(cars, cars_xy, view, appear, budget, now_s, None)
         people = list(self._sim.world.get_actors(self._traffic.walkers))
         people_xy = [_xy(a) for a in people]
         self._check_moved_people(people, people_xy)
@@ -657,6 +677,20 @@ class TrafficKeeper:
             self._keep_people(view, hidden, cars_xy, people, people_xy, budget)
         self.sight_rays += hidden.rays
         self.sight_blocked += hidden.blocked_count
+
+    def _add_ahead_spots(self, eye: Any) -> None:
+        """Replace the spots made last time with spots along the road ahead of the driver."""
+        n = self._static_spots
+        del self._road_spots[n:], self._road_xy[n:], self._road_z[n:]
+        cfg = self._cfg
+        for w in ahead_road_spots(
+            self._town, eye, cfg.recycle_min_m, cfg.recycle_max_m, cfg.ahead_step_m, self._rng
+        ):
+            loc = w.transform.location
+            self._road_spots.append(w.transform)
+            self._road_xy.append((loc.x, loc.y))
+            self._road_z.append(loc.z)
+            self._ground_z[(loc.x, loc.y)] = loc.z
 
     def _red_light_ahead(self, car: Any) -> bool:
         import carla
@@ -741,6 +775,8 @@ class TrafficKeeper:
         car.set_autopilot(True, self._port)
         if car.id in self._traffic.cyclists:
             tune_cyclist(self._sim.traffic_manager, car, self._cfg)
+        elif car.id in self._traffic.driver:
+            tune_driver(self._sim.traffic_manager, car, *self._traffic.driver[car.id])
         self._watch.forget(car.id)
         self._check_cars[car.id] = (self._road_xy[spot_i], now_s + self._cfg.moved_check_s)
         self._count(car.id, kind)
@@ -916,13 +952,21 @@ class TrafficKeeper:
             f"not {self.cars_standing}; moved people walking {self.people_walking}, "
             f"not {self.people_stuck}; failed person spawns {self.spawn_failures}; "
             f"line-of-sight rays {self.sight_rays}, "
-            f"hidden behind buildings etc. {self.sight_blocked}"
+            f"hidden behind buildings etc. {self.sight_blocked}; "
+            f"cars and bikes within 300 m of the driver: "
+            f"average {self._near_sum / max(1, self._near_n):.1f}, "
+            f"fewest {self._near_min if self._near_n else 0}"
         )
 
 
 def _speed_mps(actor: Any) -> float:
     v = actor.get_velocity()
     return math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+
+
+def tune_driver(tm: Any, actor: Any, speed_pct: float, gap_m: float) -> None:
+    tm.vehicle_percentage_speed_difference(actor, speed_pct)
+    tm.distance_to_leading_vehicle(actor, gap_m)
 
 
 def tune_cyclist(tm: Any, actor: Any, cfg: TrafficConfig) -> None:
@@ -976,6 +1020,37 @@ def road_spawn_points(town: Any) -> list[Any]:
     """The map's vehicle spawn points outside junctions. Half of Town12's 10422 points are
     inside a junction (2026-12-11), and a car placed there blocks it."""
     return [p for p in town.get_spawn_points() if not town.get_waypoint(p.location).is_junction]
+
+
+def ahead_road_spots(
+    town: Any, where: Any, min_m: float, max_m: float, step_m: float, rng: random.Random
+) -> list[Any]:
+    """Waypoints (all driving lanes, both directions) along the road ahead of `where`, from
+    min_m to max_m, step_m apart, never in a junction. Highways and forest roads have few
+    Traffic Manager spawn points (2026-12-15), so the bubble makes its own spots from the
+    road itself. Follows one random branch at forks."""
+    import carla
+
+    wp = town.get_waypoint(where, project_to_road=True, lane_type=carla.LaneType.Driving)
+    if wp is None:
+        return []
+    found: list[Any] = []
+    d = min_m
+    while d <= max_m:
+        ahead = wp.next(d)
+        if ahead:
+            w = rng.choice(ahead)
+            if not w.is_junction:
+                found.append(w)
+                for getter in ("get_left_lane", "get_right_lane"):
+                    lane = getattr(w, getter)()
+                    for _ in range(3):  # up to three lanes each side
+                        if lane is None or lane.lane_type != carla.LaneType.Driving:
+                            break
+                        found.append(lane)
+                        lane = getattr(lane, getter)()
+        d += step_m
+    return found
 
 
 def driver_view(actor: Any) -> DriverView:

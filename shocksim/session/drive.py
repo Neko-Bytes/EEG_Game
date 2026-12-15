@@ -27,7 +27,7 @@ from ..sim.ego import EgoVehicle
 from ..sim.incidents import IncidentSensors
 from ..sim.stepper import PipelinedStepper
 from ..sim.traffic import TrafficKeeper, driver_view
-from ..sim.traffic_rules import JunctionClearer
+from ..sim.traffic_rules import JunctionClearer, StopAudit
 from .state import DriveState, PhotodiodeSink
 from .systems import BaseSystem, LoopContext
 
@@ -132,9 +132,20 @@ class JunctionSystem(BaseSystem):
 
     name = "junction_rules"
 
-    def __init__(self, clearer: JunctionClearer, car_ids: list[int], every_s: float) -> None:
+    def __init__(
+        self,
+        clearer: JunctionClearer,
+        audit: StopAudit,
+        car_ids: list[int],
+        walker_ids: list[int],
+        driver_id: int,
+        every_s: float,
+    ) -> None:
         self.clearer = clearer
+        self.audit = audit
         self.car_ids = car_ids
+        self.walker_ids = walker_ids
+        self.driver_id = driver_id
         self.every_s = every_s
         self._next_s = 0.0
 
@@ -144,9 +155,11 @@ class JunctionSystem(BaseSystem):
             return
         self._next_s = now + self.every_s
         self.clearer.step(self.car_ids, now)
+        self.audit.step(self.car_ids, self.walker_ids, self.driver_id, now, self.clearer.held_ids())
 
     def teardown(self, ctx: LoopContext) -> None:
         log.info("junction rules: %d cars held before a full junction exit", self.clearer.holds)
+        log.info("traffic audit, stops from speed by reason: %s", self.audit.counts or "none")
 
 
 class TelemetrySystem(BaseSystem):

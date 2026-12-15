@@ -186,6 +186,10 @@ class TrafficConfig:
     max_spawn_distance_m: float  # 0 = whole map; on large maps keep traffic near the driver
     speed_difference_pct: float  # cars drive this % below the speed limit (negative = faster)
     follow_distance_m: float
+    speed_spread_pct: (
+        float  # each driver is faster or slower than speed_difference_pct by up to this
+    )
+    follow_spread_m: float  # ...and keeps a gap that differs by up to this (people are not alike)
     cyclist_speed_difference_pct: float
     cyclist_lane_offset_m: float  # + = towards the right edge of the lane
     hybrid_physics_radius_m: float  # 0 = off; cars further away skip full physics
@@ -200,6 +204,8 @@ class TrafficConfig:
     recycle_far_m: float  # big maps: traffic further than this is moved near the driver; 0 = off
     recycle_min_m: float  # ...to a free spot at least this far from the driver (out of sight)
     recycle_max_m: float  # ...and at most this far
+    ahead_step_m: float  # big maps: road spots are also made along the road ahead, this far apart
+    appear_far_m: float  # traffic may appear in view this far from the driver (a dot at 300 m)
     recycle_clearance_m: float  # a spot must be this far from every other car or person
     recycle_every_s: float  # how often the far traffic is checked
     recycle_max_per_round: int  # moves per check (few, so no frame hitch)
@@ -224,6 +230,11 @@ class TrafficConfig:
     queue_look_m: float  # a still car with a red light this far ahead is queueing, not stuck
     move_lift_m: float  # moved cars are put this far above the road (no drop, no clipping)
     box_every_s: float  # how often the rule looks at the cars
+    audit_range_m: float  # traffic audit: abrupt stops are logged for cars this near the driver
+    audit_from_mps: float  # an abrupt stop = from at least this speed...
+    audit_within_s: float  # ...to a standstill within this time
+    audit_queue_gap_m: float  # a car this close ahead explains a stop (queue)
+    audit_walker_m: float  # a person this close explains a stop
     box_look_m: float  # "do not block the box": watch junctions this far ahead of a car
     box_pocket_m: float  # a car may not enter if this much of the exit lane is full of slow cars
     box_radius_m: float  # a slow car within this distance of the pocket's centre line blocks it
@@ -330,6 +341,8 @@ class RecordingConfig:
     source_id: str
     telemetry_every_frames: int  # 1 = every frame (30 Hz)
     marker_offset_s: float  # added to marker timestamps; set after the photodiode timing test
+    incidents: bool  # log collisions, hard braking, red lights (a collision sensor on the car)
+    lane_sensor: bool  # solid-line crossings need a CARLA lane-invasion sensor (costs server time)
     hard_brake_mps2: float  # braking harder than this is logged as HARD_BRAKE
     hard_brake_min_kmh: float
     incident_cooldown_s: float  # the same kind of incident is not logged again within this
