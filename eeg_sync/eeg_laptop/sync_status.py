@@ -226,18 +226,31 @@ def run_window(mon, extra=None):
     GREEN, AMBER, RED, GREY = "#2e9e4f", "#e0a100", "#c0392b", "#9aa0a6"
     root = tk.Tk()
     root.title("EEG + Game sync status")
-    root.geometry("620x560" if not extra else "620x820")
+    want_h = 560 if not extra else 840
+    root.geometry(f"640x{min(want_h, max(400, root.winfo_screenheight() - 90))}+40+20")
     root.configure(bg="white")
     root.attributes("-topmost", True)
 
-    banner = tk.Label(root, text="Starting...", font=("Segoe UI", 20, "bold"),
+    # scrollable body: the window can be shorter than the content (mouse wheel or scrollbar)
+    canvas = tk.Canvas(root, bg="white", highlightthickness=0)
+    vbar = tk.Scrollbar(root, orient="vertical", command=canvas.yview)
+    canvas.configure(yscrollcommand=vbar.set)
+    vbar.pack(side="right", fill="y")
+    canvas.pack(side="left", fill="both", expand=True)
+    body = tk.Frame(canvas, bg="white")
+    body_id = canvas.create_window((0, 0), window=body, anchor="nw")
+    body.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+    canvas.bind("<Configure>", lambda e: canvas.itemconfigure(body_id, width=e.width))
+    root.bind_all("<MouseWheel>", lambda e: canvas.yview_scroll(-1 * (e.delta // 120), "units"))
+
+    banner = tk.Label(body, text="Starting...", font=("Segoe UI", 20, "bold"),
                       fg="white", bg=GREY, pady=14)
     banner.pack(fill="x")
-    hint = tk.Label(root, text="", font=("Segoe UI", 11), bg="white", fg="#202124",
+    hint = tk.Label(body, text="", font=("Segoe UI", 11), bg="white", fg="#202124",
                     wraplength=580, justify="left", pady=10)
     hint.pack(fill="x", padx=16)
 
-    steps = tk.Frame(root, bg="white")
+    steps = tk.Frame(body, bg="white")
     steps.pack(fill="x", padx=16, pady=4)
     step_w = {}
     for i, (key, title, sub) in enumerate([
@@ -255,7 +268,7 @@ def run_window(mon, extra=None):
         state.pack(pady=(0, 8))
         step_w[key] = (box, dot, state)
 
-    table = tk.Frame(root, bg="white")
+    table = tk.Frame(body, bg="white")
     table.pack(fill="x", padx=16, pady=(12, 0))
     tk.Label(table, text="Streams", font=("Segoe UI", 11, "bold"), bg="white").grid(
         row=0, column=0, sticky="w", columnspan=3)
@@ -270,11 +283,11 @@ def run_window(mon, extra=None):
         v.grid(row=r, column=2, sticky="w", padx=6)
         srow[key] = (d, v)
 
-    info = tk.Label(root, text="", font=("Consolas", 10), bg="#f1f3f4", fg="#202124",
+    info = tk.Label(body, text="", font=("Consolas", 10), bg="#f1f3f4", fg="#202124",
                     justify="left", anchor="w", padx=10, pady=8)
     info.pack(fill="x", padx=16, pady=14)
 
-    extra_tick = extra(root, GREEN, AMBER, RED, beep) if extra else None
+    extra_tick = extra(body, GREEN, AMBER, RED, beep) if extra else None
     prev = {"all": None}
 
     def paint(box_dot_state, ok, label_ok, label_no):

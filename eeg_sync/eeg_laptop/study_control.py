@@ -35,6 +35,7 @@ def build_panel(rec, results_root):
         from tkinter import messagebox
 
         GREY = "#9aa0a6"
+        top = root.winfo_toplevel()
         st = dict(busy=False, msg="", msg_color="#5f6368", last=None, started_markers=0,
                   alerted=False, analysis="")
 
@@ -170,8 +171,8 @@ def build_panel(rec, results_root):
                     "A recording is running. Closing this window does NOT stop LabRecorder, but you "
                     "will lose the Stop button here. Close anyway?"):
                 return
-            root.destroy()
-        root.protocol("WM_DELETE_WINDOW", on_close)
+            top.destroy()
+        top.protocol("WM_DELETE_WINDOW", on_close)
 
         def tick(s):
             snap["s"] = s
