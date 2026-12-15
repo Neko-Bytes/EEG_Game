@@ -14,8 +14,9 @@ import math
 import time
 from typing import Any
 
-from ..config import RecordingConfig
+from ..config import FreeEventsConfig, RecordingConfig
 from ..core import markers
+from ..core.free_plan import FreePlan
 from ..core.gears import GearBox, drive_command
 from ..core.incidents import Cooldown, HardBrakeDetector, RedLightWatcher, cause, collision_marker
 from ..core.sound_mix import CarSound, mix
@@ -23,6 +24,9 @@ from ..core.telemetry import Telemetry
 from ..devices.audio import Audio
 from ..devices.controls import InputDevice
 from ..devices.display import Display
+from ..events import registry
+from ..events.base import EventState, ShockEvent
+from ..events.common import Env, road_is_clear
 from ..sim.ego import EgoVehicle
 from ..sim.incidents import IncidentSensors
 from ..sim.stepper import PipelinedStepper
@@ -294,6 +298,90 @@ class IncidentSystem(BaseSystem):
     def teardown(self, ctx: LoopContext) -> None:
         self.sensors.stop()
         log.info("incidents: %s", self.counts or "none")
+
+
+class EventSystem(BaseSystem):
+    """Accident events in free drive: when the plan says one is due and the moment is fair
+    (right speed, straight road, no junction ahead), arms one event, ticks it, logs the
+    driver's first brake / steering reaction after its onset, and cleans up. The event
+    classes are in events/hazards.py; timing rules in core/free_plan.py."""
+
+    name = "events"
+
+    def __init__(
+        self,
+        plan: FreePlan,
+        env: Env,
+        events_raw: dict[str, dict[str, Any]],
+        state: DriveState,
+        cfg: FreeEventsConfig,
+    ) -> None:
+        self.plan = plan
+        self.env = env
+        self.events_raw = events_raw
+        self.state = state
+        self.cfg = cfg
+        self.active: ShockEvent[Any] | None = None
+        self.count = 0
+        self.not_fair = 0
+        self._reacted: set[str] = set()
+        self._steer_at_onset = 0.0
+
+    def tick(self, ctx: LoopContext) -> None:
+        now = ctx.clock.sim_time_s
+        ev = self.active
+        if ev is not None:
+            ev.tick(ctx)
+            if ev.state is EventState.ARMED and now - ev.armed_at_s > self.cfg.armed_timeout_s:
+                ev.abort(ctx, "driver never reached it")
+            if ev.state is EventState.ACTIVE:
+                self._watch_reaction(ctx, ev)
+            if ev.finished:
+                self.plan.finished(now, ev.event_type)
+                self.active = None
+            return
+        if not self.plan.due(now):
+            return
+        loc = self.env.ego.get_location()
+        ahead = max(self.cfg.clear_ahead_min_m, self.cfg.clear_ahead_s * self.state.speed_kmh / 3.6)
+        clear = road_is_clear(self.env.town, loc, ahead, self.cfg.max_bend_deg)
+        if not self.plan.fair(self.state.speed_kmh, clear):
+            self.not_fair += 1
+            self.plan.postpone(now)
+            return
+        name = self.plan.pick()
+        self.count += 1
+        event = registry.create(name, self.events_raw[name], self.env.actors, f"free_{self.count}")
+        event.env = self.env
+        event.min_onset_kmh = self.cfg.min_speed_kmh
+        self._reacted = set()
+        self._steer_at_onset = self.state.control.steer
+        event.arm(ctx)
+        if event.state is EventState.SKIPPED:
+            self.plan.postpone(now)  # could not be placed here: try again soon, another type
+        else:
+            self.active = event
+
+    def _watch_reaction(self, ctx: LoopContext, ev: ShockEvent[Any]) -> None:
+        assert ev.onset_time_s is not None
+        c = self.state.control
+        late_ms = round((ctx.clock.sim_time_s - ev.onset_time_s) * 1000)
+        if ev.onset_frame == ctx.clock.frame:
+            self._steer_at_onset = c.steer
+        if "brake" not in self._reacted and c.brake >= self.cfg.reaction_brake:
+            self._reacted.add("brake")
+            ctx.emit(markers.REACTION_BRAKE, event=ev.event_type, latency_ms=late_ms)
+        if (
+            "steer" not in self._reacted
+            and abs(c.steer - self._steer_at_onset) >= self.cfg.reaction_steer
+        ):
+            self._reacted.add("steer")
+            ctx.emit(markers.REACTION_STEER, event=ev.event_type, latency_ms=late_ms)
+
+    def teardown(self, ctx: LoopContext) -> None:
+        if self.active is not None:
+            self.active.abort(ctx, "drive ended")
+        log.info("accident events: %d started, %d moments not fair", self.count, self.not_fair)
 
 
 class SoundSystem(BaseSystem):

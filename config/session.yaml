@@ -269,6 +269,30 @@ recording:
   event_aftermath_s: 5.0       # a collision this long after a shock event ends is blamed on it
   status_poll_s: 3.0           # LSL status light: how often to look for the EEG stream / recorder
 
+# Accident events while driving freely (docs/EVENTS.md). Normal = about 5-6 per 10 minutes, never
+# the same type twice in a row; test = one every 30-45 s, for trying them out. The game menu
+# (Drive > Accident events) switches off / normal / test.
+free_events:
+  allowed: true                # the big map turns this off (maps: Town12): no events there
+  mode: normal
+  types: [lead_brake, ped_dash, debris, cut_in, oncoming_drift, cyclist_swerve]
+  first_s: 60.0
+  gap_min_s: 70.0
+  gap_max_s: 110.0
+  test_first_s: 15.0
+  test_gap_min_s: 30.0
+  test_gap_max_s: 45.0
+  retry_s: 3.0                 # not a fair moment (junction, too slow...): look again soon
+  min_speed_kmh: 25.0
+  max_speed_kmh: 75.0
+  clear_ahead_s: 5.0           # straight road, no junction this many seconds ahead
+  clear_ahead_min_m: 60.0
+  max_bend_deg: 12.0
+  armed_timeout_s: 25.0        # a hazard placed but never reached (driver stopped or turned off) is dropped
+  reaction_brake: 0.15         # first brake above this after ONSET: REACTION_BRAKE with latency
+  reaction_steer: 0.12         # first steering this far from the onset value: REACTION_STEER
+  seed: 7
+
 # The maps the game offers. `settings` replaces keys of the sections above for that map.
 # Recommended traffic (= the defaults) is the densest measured to keep 99% of frames at 29+ fps.
 maps:
@@ -276,6 +300,7 @@ maps:
     label: "Big map - Town 12 (10 x 10 km, lighter traffic)"
     about: "Downtown, suburbs and highways, long drives without repeating. Traffic is moved along with you, so it is thinner and less natural than Town 10, and frame rate dips more."
     settings:
+      free_events: {allowed: false}   # owner 2026-12-15: the big map stays free of accident scenes (micro-sleep recording)
       carla: {map: Town12, actor_active_distance_m: 300}  # 2026-12-15: far actors sleep; 40 walkers 72% -> 84% of frames at 29+
       ego:
         start_place: downtown

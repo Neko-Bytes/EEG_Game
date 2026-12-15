@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import random
 from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
@@ -13,6 +14,7 @@ from ..core.clock import SimClock
 from ..core.context import LoopContext
 from ..core.frame_profile import FrameProfile
 from ..core.frame_stats import summarize
+from ..core.free_plan import FreePlan
 from ..core.gears import GearBox
 from ..core.launcher_model import LauncherModel
 from ..core.sinks import ConsoleSink, MultiSink
@@ -21,7 +23,9 @@ from ..devices.controls import make_input_device
 from ..devices.display import Display
 from ..devices.launcher import START, Launcher
 from ..devices.menu import QUIT, RESTART, TO_MENU, GameMenu
+from ..events import hazards as _hazards  # noqa: F401  (registers the events)
 from ..events import registry
+from ..events.common import Env
 from ..recording.lsl_status import LslMonitor
 from ..recording.session_recording import open_recording
 from ..sim.connection import CarlaHandles, carla_session
@@ -32,6 +36,7 @@ from ..sim.traffic import CityTraffic, TrafficKeeper, road_spawn_points
 from ..sim.traffic_rules import JunctionClearer, StopAudit
 from .drive import (
     DisplaySystem,
+    EventSystem,
     FrameStatsSystem,
     IncidentSystem,
     InputSystem,
@@ -56,6 +61,7 @@ def run_free_drive(
     traffic: bool = True,
     autopilot: bool = False,
     menu: GameMenu | None = None,
+    events_with_autopilot: bool = False,
 ) -> str:
     """Drive the map with traffic (M2) and no events. Returns why it ended.
 
@@ -156,6 +162,26 @@ def run_free_drive(
             if s.recording.incidents
             else []
         )
+        plan = FreePlan(s.free_events)
+        event_systems: list[BaseSystem] = (
+            [
+                EventSystem(
+                    plan,
+                    Env(
+                        sim.world,
+                        sim.world.get_map(),
+                        ego.vehicle,
+                        sim.actors,
+                        random.Random(s.free_events.seed),
+                    ),
+                    cfg.events,
+                    state,
+                    s.free_events,
+                )
+            ]
+            if plan.enabled and (not autopilot or events_with_autopilot)
+            else []
+        )
         systems: list[BaseSystem] = [
             DisplaySystem(
                 Display(s.display, "shocksim - free drive", s.mirrors), state, photodiode
@@ -169,6 +195,7 @@ def run_free_drive(
             ),
             *incident,
             *control,
+            *event_systems,
             SoundSystem(Audio(s.sound), state),
             WorldStepSystem(stepper, ego, state),
         ]

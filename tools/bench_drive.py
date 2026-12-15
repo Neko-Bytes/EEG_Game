@@ -45,6 +45,10 @@ def main() -> int:
     p.add_argument(
         "--set", action="append", default=[], help="traffic.key=value or recording.key=value"
     )
+    p.add_argument(
+        "--events", choices=["off", "normal", "test"], help="accident events (autopilot driver)"
+    )
+    p.add_argument("--event-type", help="only this accident event, often (with --events)")
     p.add_argument("--no-record", action="store_true", help="no LSL, no files")
     args = p.parse_args()
 
@@ -105,7 +109,22 @@ def main() -> int:
             rec = replace(rec, **{key: value})
     if args.no_record:
         rec = replace(rec, lsl=False, csv=False)
-    cfg = replace(cfg, session=replace(s, carla=carla_cfg, traffic=t, display=d, recording=rec))
+    fe = replace(
+        s.free_events, mode=args.events or ("test" if args.event_type else s.free_events.mode)
+    )
+    if args.event_type:
+        fe = replace(
+            fe,
+            types=[args.event_type],
+            mode="test",
+            test_first_s=8.0,
+            test_gap_min_s=10.0,
+            test_gap_max_s=12.0,
+        )
+    cfg = replace(
+        cfg,
+        session=replace(s, carla=carla_cfg, traffic=t, display=d, recording=rec, free_events=fe),
+    )
 
     logs = Path(__file__).resolve().parents[1] / "logs"
     logs.mkdir(exist_ok=True)
@@ -120,7 +139,12 @@ def main() -> int:
     logging.getLogger(__name__).info("bench: %s", vars(args))
     from shocksim.session.runner import run_free_drive
 
-    run_free_drive(cfg, duration_s=args.seconds, autopilot=True)
+    run_free_drive(
+        cfg,
+        duration_s=args.seconds,
+        autopilot=True,
+        events_with_autopilot=bool(args.events or args.event_type),
+    )
     return 0
 
 

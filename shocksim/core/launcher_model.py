@@ -93,6 +93,16 @@ class LauncherModel:
                     Choice("map", "Map", maps, self.cfg.maps[p.map].about),
                     Choice("start_place", "Start at", places, "Where your car starts on this map."),
                     Choice(
+                        "accident_events",
+                        "Accident events",
+                        [
+                            ("normal", "Normal (about 6 in 10 min)"),
+                            ("test", "Often (every 30-45 s, for testing)"),
+                            ("off", "Off"),
+                        ],
+                        "Sudden hazards on the road: braking cars, people running out, debris...",
+                    ),
+                    Choice(
                         "weather",
                         "Weather and time",
                         weathers,
@@ -201,6 +211,9 @@ class LauncherModel:
             ),
         ]
 
+    def _allowed_events(self, p: PlayerSettings) -> bool:
+        return self.cfg.with_map(p.map).session.free_events.allowed
+
     def note(self, p: PlayerSettings, key: str) -> tuple[str, str]:
         """(text, OK or WARN) shown next to a setting; ("", OK) when nothing to say."""
         g = self._game(p)
@@ -212,6 +225,8 @@ class LauncherModel:
             if value == smooth:
                 return "Recommended", OK
             return f"Recommended: {smooth}", OK
+        if key == "accident_events" and not self._allowed_events(p):
+            return "Not used on this map (it stays free of accidents)", OK
         if key == "weather" and p.weather in g.slow_weathers:
             return "Costs 2-5 fps", WARN
         if key == "brake_strength_pct":

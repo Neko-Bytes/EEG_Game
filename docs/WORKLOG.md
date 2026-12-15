@@ -23,6 +23,11 @@ anyone (or any AI session) can see what happened and revert a change if needed.
   ~3 ms (`recording.lane_sensor`). Drivers differ (speed/gap spread). `traffic audit` logs every
   abrupt stop near the driver with its reason. `docs/TRAFFIC.md` has the research and numbers.
   Owner: player.yaml still says 40 walkers: press "Use recommended traffic".
+- Accident events built (m4a-logging): `events/hazards.py` (lead_brake, ped_dash, debris, cut_in,
+  oncoming_drift, cyclist_swerve), `core/free_plan.py` (timing), EventSystem with reaction logging,
+  menu choice "Accident events" (Normal / Often / Off), never on Town12 (owner). Autopilot tests:
+  all six fire at TTC and clean up; the collisions they caused were tagged `scenario:<type>`.
+  Owner must judge believability and avoidability on the G923.
 - Open: real LabRecorder + eego check on the EEG laptop; photodiode timing test (sets
   `marker_offset_s`); the laptop's `analyze_xdf.py` needs our marker names; events themselves
   (M3) are next; owner has not yet tried m2-fixes.

@@ -40,6 +40,7 @@ def test_saved_choices_round_trip_and_apply(config_dir: Path) -> None:
         "keyboard",
         False,
         True,
+        "test",
         50,
         50,
         50,
@@ -50,6 +51,7 @@ def test_saved_choices_round_trip_and_apply(config_dir: Path) -> None:
     assert load_player(cfg, config_dir) == chosen
     applied = chosen.apply(cfg).session
     assert applied.ego.start_place == "highway"
+    assert applied.free_events.mode == "off"  # Town12 has no accident events
     assert applied.carla.weather == "ClearSunset"
     assert (applied.traffic.vehicles, applied.traffic.cyclists, applied.traffic.walkers) == (
         6,

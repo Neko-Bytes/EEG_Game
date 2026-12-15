@@ -72,6 +72,9 @@ class ShockEvent(Generic[P]):
         self.onset_frame: int | None = None
         self.onset_time_s: float | None = None
         self._actors: list[Any] = []
+        self.env: Any = None  # events/common.py:Env, set by the event system before arm()
+        self.armed_at_s = 0.0
+        self.min_onset_kmh = 0.0  # no onset while the driver is slower (not a fair hazard)
 
     # ----- hooks for subclasses -------------------------------------------------
     def on_arm(self, ctx: LoopContext) -> None:
@@ -98,6 +101,12 @@ class ShockEvent(Generic[P]):
         self._actors.append(actor)
         return actor
 
+    def _fast_enough(self) -> bool:
+        if self.min_onset_kmh <= 0 or self.env is None:
+            return True
+        v = self.env.ego.get_velocity()
+        return bool(3.6 * (v.x * v.x + v.y * v.y) ** 0.5 >= self.min_onset_kmh)
+
     def marker(self, stage: str) -> str:
         return markers.event_marker(self.event_type, stage)
 
@@ -109,6 +118,7 @@ class ShockEvent(Generic[P]):
     def arm(self, ctx: LoopContext) -> None:
         if self.state is not EventState.IDLE:
             raise RuntimeError(f"{self.event_type}: arm() called in state {self.state.value}")
+        self.armed_at_s = ctx.clock.sim_time_s
         try:
             self.on_arm(ctx)
         except Exception as exc:
@@ -120,7 +130,7 @@ class ShockEvent(Generic[P]):
 
     def tick(self, ctx: LoopContext) -> None:
         if self.state is EventState.ARMED:
-            if self.should_trigger(ctx):
+            if self.should_trigger(ctx) and self._fast_enough():
                 self.on_onset(ctx)
                 self.state = EventState.ACTIVE
                 self.onset_frame = ctx.clock.frame

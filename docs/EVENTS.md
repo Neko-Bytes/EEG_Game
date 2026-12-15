@@ -1,8 +1,11 @@
 # Accident scenarios (shock events): catalogue and rules
 
 Goal: sudden, believable, impactful hazards that produce a clean "surprise" response in the
-EEG, without turning the drive into a crash simulator. Written 2026-12-15; the first three
-are built in M3, the rest in M5 (see ROADMAP).
+EEG, without turning the drive into a crash simulator. Written 2026-12-15.
+**Built 2026-12-15 (free drive, `events/hazards.py`): lead_brake, ped_dash, debris, cut_in, oncoming_drift,
+cyclist_swerve. Only on the small map (Town10HD); the big map (Town12) never has accident events
+(owner: it is used to record micro-sleep).** Not built yet: red_light, left_turn_across, door_open,
+pull_out, lead_swerve_reveal, npc_crash_ahead, ambulance, reverse_out.
 
 ## Rules for every scenario
 1. **Sudden, but avoidable.** The hazard becomes visible/starts moving with a time to collision
@@ -59,3 +62,19 @@ Logged automatically in every drive (`session/drive.py:IncidentSystem`), with `c
 `HARD_BRAKE`, `RED_LIGHT_RUN`, `LANE_INVASION` (solid line). If a scenario is under way (or ended
 less than `recording.event_aftermath_s` ago) the same incident is tagged
 `cause=scenario:<type>`, so crashes after a scenario are separate from bad driving.
+
+## How it runs in the game (built 2026-12-15)
+- Game menu, Drive tab: **Accident events** = Normal (first after 60 s, then every 70-110 s after the
+  previous one ended: about 6 per 10 min) / Often (every 30-45 s, for testing) / Off.
+  `session.yaml` `free_events` has the numbers; `allowed: false` on the big map overrides the menu.
+- A moment is fair when the car does 25-75 km/h, the road ahead (5 s, at least 60 m) has no junction
+  and no sharp bend; otherwise it looks again after 3 s. The event is placed ahead on the driver's lane
+  (or the next / oncoming lane), starts when the driver would reach it in about 2.3 s (TTC), and is
+  dropped if the driver never gets there (25 s). Same type never twice in a row.
+- Logged: `<TYPE>_ARMED / _ONSET / _END / _SKIPPED` (onset details: ego km/h and gap in m),
+  `REACTION_BRAKE` and `REACTION_STEER` with `latency_ms` after the onset, and any crash during or
+  within 5 s after the event as `cause=scenario:<type>`.
+- Tested in the autopilot (`tools/bench_drive.py --events test --event-type <name>`): every event armed,
+  fired at TTC, ended and cleaned up. Not yet judged by a human driver: whether each looks believable
+  and is avoidable. Known: hazards are placed 35-60 m ahead and can be seen appearing (debris pops in
+  at ~2.6 s ahead; cars spawn out of sight only by distance, not by cover).

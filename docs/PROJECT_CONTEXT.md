@@ -98,6 +98,10 @@ when a decision changes, update this file in the same branch.
 - **Scenarios (2026-12-15).** Catalogue, fairness rules and rate limit in `docs/EVENTS.md`. Free
   drive has no route, so hazards are placed dynamically on the lane ahead, not at recorded slots.
 
+- **Accident events only on the small map (2026-12-15, owner).** Town12 stays free of accident scenes
+  (micro-sleep recording); `free_events.allowed: false` there. Free drive places events dynamically
+  (see `docs/EVENTS.md`).
+
 ## Planned events (no custom animation needed)
 lead_brake, ped_dash (walker runs out from behind a parked vehicle), cyclist_swerve, red_light
 (car runs a red light), cut_in, oncoming_drift, ambulance (siren played by our audio, CARLA has

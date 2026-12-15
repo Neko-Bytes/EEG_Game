@@ -356,6 +356,42 @@ class RecordingConfig:
 
 
 @dataclass(frozen=True)
+class FreeEventsConfig:
+    """Accident events in free drive (docs/EVENTS.md): how often and when they may fire."""
+
+    allowed: bool  # False on the big map: no accident events there (micro-sleep recording)
+    mode: str  # off | normal | test (the game menu's "Accident events")
+    types: list[str]  # event types to rotate through (registered in events/)
+    first_s: float  # normal: first event this long after the start
+    gap_min_s: float  # normal: time between one event ending and the next starting
+    gap_max_s: float
+    test_first_s: float  # test mode: the same, much shorter, to try events quickly
+    test_gap_min_s: float
+    test_gap_max_s: float
+    retry_s: float  # conditions not fair (junction, too slow): look again this soon
+    min_speed_kmh: float  # an event only fires between these speeds
+    max_speed_kmh: float
+    clear_ahead_s: float  # ...and when the road this many seconds ahead has no junction, no bend
+    clear_ahead_min_m: float  # (but at least this far)
+    max_bend_deg: float
+    armed_timeout_s: float  # a placed hazard the driver never reaches is dropped after this
+    reaction_brake: float  # brake pedal above this after the onset = the driver reacted
+    reaction_steer: float  # steering moved this far from where it was at the onset = reacted
+    seed: int
+
+    def validate(self) -> None:
+        require(self.mode in ("off", "normal", "test"), "mode: off, normal or test")
+        require(0 < self.gap_min_s <= self.gap_max_s, "gap_min_s must be positive, <= gap_max_s")
+        require(
+            0 < self.test_gap_min_s <= self.test_gap_max_s,
+            "test_gap_min_s must be positive, <= test_gap_max_s",
+        )
+        require(self.retry_s > 0, "retry_s: must be positive")
+        require(0 <= self.min_speed_kmh < self.max_speed_kmh, "min_speed_kmh < max_speed_kmh")
+        require(self.clear_ahead_s > 0 and self.clear_ahead_min_m > 0, "clear_ahead_*: > 0")
+
+
+@dataclass(frozen=True)
 class GameConfig:
     """What the game menu offers. The player's choices are saved in config/player.yaml."""
 
@@ -496,6 +532,7 @@ class SessionConfig:
     session: PhasesConfig
     schedule: ScheduleConfig
     recording: RecordingConfig
+    free_events: FreeEventsConfig
 
 
 @dataclass(frozen=True)
@@ -587,6 +624,7 @@ class PlayerSettings:
     device: Literal["g923", "keyboard"]
     fullscreen: bool
     show_speed: bool
+    accident_events: str  # off | normal | test
     sound_master_pct: int
     sound_engine_pct: int
     sound_road_pct: int
@@ -610,6 +648,7 @@ class PlayerSettings:
             device=s.controls.device,
             fullscreen=s.display.fullscreen,
             show_speed=s.display.show_speed,
+            accident_events=s.free_events.mode,
             sound_master_pct=s.sound.master_pct,
             sound_engine_pct=s.sound.engine_pct,
             sound_road_pct=s.sound.road_pct,
@@ -625,6 +664,9 @@ class PlayerSettings:
             s,
             ego=dataclasses.replace(s.ego, start_place=self.start_place),
             carla=dataclasses.replace(s.carla, weather=self.weather),
+            free_events=dataclasses.replace(
+                s.free_events, mode=self.accident_events if s.free_events.allowed else "off"
+            ),
             display=dataclasses.replace(
                 s.display, fullscreen=self.fullscreen, show_speed=self.show_speed
             ),

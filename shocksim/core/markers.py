@@ -41,6 +41,10 @@ HARD_BRAKE = "HARD_BRAKE"
 RED_LIGHT_RUN = "RED_LIGHT_RUN"  # the driver entered a junction on red
 LANE_INVASION = "LANE_INVASION"  # crossed a solid line
 
+# The driver's first reaction to a shock event (latency_ms after its ONSET marker)
+REACTION_BRAKE = "REACTION_BRAKE"
+REACTION_STEER = "REACTION_STEER"
+
 # Lifecycle stages of a shock event (see events/base.py)
 STAGE_ARMED = "ARMED"
 STAGE_ONSET = "ONSET"

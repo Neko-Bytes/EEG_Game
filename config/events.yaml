@@ -1,15 +1,59 @@
-# Numbers for each shock event, keyed by the event's registered name.
+# Numbers for each accident event, keyed by the event's registered name (events/hazards.py).
 # Each event class declares a Params dataclass; unknown or missing keys stop the program at start.
-# Events are implemented from milestone M3 on; entries for events not built yet are ignored.
+# Free-drive timing (how often) is in session.yaml under free_events. Rules: docs/EVENTS.md.
 
 lead_brake:
-  lead_gap_m: 25.0            # distance the lead car keeps ahead before braking
-  trigger_gap_m: 18.0         # brake when the gap shrinks to this
-  brake_strength: 1.0         # 0..1
-  timeout_s: 15.0
+  headway_s: 3.0              # the lead car starts 3 s ahead (about 40 m at 50 km/h)
+  min_gap_m: 35.0
+  settle_s: 3.0               # drives along like traffic this long, then brakes
+  brake: 1.0
+  leave_speed_mps: 8.0        # after stopping 2 s it drives off
+  gone_m: 130.0
+  timeout_s: 25.0
 
 ped_dash:
-  arm_distance_m: 150.0       # spawn the hidden walker this far before the slot
-  trigger_distance_m: 25.0    # walker starts running when the car is this close
-  walker_speed_mps: 3.5
-  timeout_s: 15.0
+  headway_s: 3.5              # the person waits 3.5 s ahead, at the kerb
+  min_dist_m: 45.0
+  kerb_offset_m: 1.5
+  trigger_ttc_s: 2.3          # runs out when the driver would arrive in 2.3 s
+  run_speed_mps: 3.2
+  run_s: 4.0
+  timeout_s: 12.0
+
+debris:
+  ttc_s: 2.6                  # appears 2.6 s ahead of the driver
+  min_dist_m: 32.0
+  pieces: 2
+  spacing_m: 4.0
+  blueprints: [static.prop.streetbarrier, static.prop.creasedbox01, static.prop.trafficcone01, static.prop.trashbag]
+  passed_m: 30.0
+  timeout_s: 20.0
+
+cut_in:
+  start_gap_m: 38.0           # the car starts in the next lane, slower than the driver
+  speed_factor: 0.75
+  trigger_gap_m: 22.0         # pulls over when the driver is this close
+  after_factor: 0.8
+  gone_m: 140.0
+  timeout_s: 25.0
+
+oncoming_drift:
+  headway_s: 4.0
+  min_dist_m: 90.0
+  speed_mps: 11.0             # 40 km/h
+  trigger_ttc_s: 2.4
+  drift_s: 1.3
+  gone_m: 160.0
+  passed_m: 40.0
+  timeout_s: 20.0
+
+cyclist_swerve:
+  headway_s: 3.5
+  min_dist_m: 45.0
+  speed_mps: 4.5
+  edge_offset_m: 1.2
+  swerve_m: 0.9
+  trigger_ttc_s: 2.3
+  swerve_s: 1.8
+  passed_m: 30.0
+  timeout_s: 20.0
