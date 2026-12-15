@@ -95,3 +95,14 @@ delay, only if the game's `marker_offset_s` is still 0), `--rt-window-s`,
    **before** the drive.
 4. Run the session (baselines, practice, blocks). At the end click **Stop** in LabRecorder.
 5. Run `analyze_xdf.py` on the file.
+
+## One-window control (status + LabRecorder)
+
+Double-click `Start_Study.bat` (or `python eeg_laptop/study_control.py`). One window shows
+**CONNECT / DETECT / SYNC** for the game PC and the EEG, and below it the recording panel:
+enter the participant ID, press **START RECORDING** (it opens LabRecorder, selects all streams,
+names the file `raw/sub-<P>/ses-<S>/eeg/..._run-<n>_eeg.xdf` and starts), **STOP**, then
+**Analyze last recording**. Start only unlocks when all three steps are green. It warns about
+test streams (`FakeEEG`) or two senders with the same name, and raises an alert if a stream goes
+quiet while recording. `eeg_laptop/sync_status.py` alone is the read-only status window;
+`eeg_laptop/lab_recorder.py` is the LabRecorder remote-control wrapper.
