@@ -23,7 +23,7 @@ HIGHLIGHT = (255, 196, 0)
 MENU_FPS = 30
 
 ESC, CLOSED = -1, -2  # _choose results besides an item index
-QUIT, RESUME, TO_MENU = "quit", "resume", "menu"
+QUIT, RESUME, TO_MENU, RESTART = "quit", "resume", "menu", "restart"
 
 
 class GameMenu:
@@ -40,7 +40,7 @@ class GameMenu:
 
     def open(self) -> None:
         pygame.init()
-        flags = pygame.FULLSCREEN if self.cfg.fullscreen else 0
+        flags = (pygame.FULLSCREEN | pygame.SCALED) if self.cfg.fullscreen else 0
         pygame.display.set_mode((self.cfg.width_px, self.cfg.height_px), flags)
         pygame.display.set_caption(self.title)
         self._big = pygame.font.SysFont("arial", 64, bold=True)
@@ -53,8 +53,8 @@ class GameMenu:
     # screens ----------------------------------------------------------------------------
 
     def pause(self) -> str:
-        """Esc during the drive: RESUME, TO_MENU (back to the launcher) or QUIT. Esc again
-        resumes."""
+        """Esc during the drive: RESUME, RESTART (fresh drive, same settings), TO_MENU or
+        QUIT. Esc again resumes."""
         frozen = pygame.display.get_surface().copy()
         shade = pygame.Surface(frozen.get_size(), pygame.SRCALPHA)
         shade.fill((0, 0, 0, 150))
@@ -62,11 +62,13 @@ class GameMenu:
         mouse = pygame.mouse.get_visible()
         if pygame.mixer.get_init():
             pygame.mixer.pause()  # the drive's sounds stop while paused
-        choice = self._choose("Paused", ["Resume", "Back to launcher", "Quit"], "", frozen)
+        choice = self._choose(
+            "Paused", ["Resume", "Restart", "Back to launcher", "Quit"], "", frozen
+        )
         pygame.mouse.set_visible(mouse)
         if pygame.mixer.get_init():
             pygame.mixer.unpause()
-        return {ESC: RESUME, 0: RESUME, 1: TO_MENU}.get(choice, QUIT)
+        return {ESC: RESUME, 0: RESUME, 1: RESTART, 2: TO_MENU}.get(choice, QUIT)
 
     def while_loading(self, work: Callable[[], T], text: str) -> T:
         """Run `work` in a background thread while the window shows a loading screen and

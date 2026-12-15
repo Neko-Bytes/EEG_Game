@@ -97,3 +97,8 @@ same PR, so no session has to rediscover it. Facts only, with the date measured.
 - Start the server: `python tools/start_carla.py` (offscreen, quality from session.yaml).
 - Short run: `python -m shocksim drive --windowed --minutes 1`; read the end of the log via
   `python tools/status.py`. Ending with Esc or `--minutes` writes the frame-timing summary.
+- Town12 bus stops/shelters are not in `get_environment_objects` (only poles, signs, lights,
+  vegetation, ~30 highway lights) and not actors, so code cannot move or even list them.
+  Town10HD_Opt has 11 `BP_BusStop*` objects. Our code never transforms map props (2026-12-15).
+- Fullscreen on a scaled Windows desktop (4K at 150%): plain `pygame.FULLSCREEN` at 1920x1080
+  covers only a quarter of the screen. Use `FULLSCREEN | SCALED` in both menu and display.

@@ -41,7 +41,8 @@ class Display:
         pygame.init()
         flags = pygame.HWSURFACE | pygame.DOUBLEBUF
         if self.cfg.fullscreen:
-            flags |= pygame.FULLSCREEN
+            # SCALED: fill the whole monitor even with Windows display scaling (150% etc.)
+            flags |= pygame.FULLSCREEN | pygame.SCALED
         size = (self.cfg.width_px, self.cfg.height_px)
         try:
             self._screen = pygame.display.set_mode(size, flags, vsync=1)

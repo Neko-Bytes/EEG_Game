@@ -20,7 +20,7 @@ from ..devices.audio import Audio
 from ..devices.controls import make_input_device
 from ..devices.display import Display
 from ..devices.launcher import START, Launcher
-from ..devices.menu import QUIT, TO_MENU, GameMenu
+from ..devices.menu import QUIT, RESTART, TO_MENU, GameMenu
 from ..sim.connection import CarlaHandles, carla_session
 from ..sim.ego import EgoVehicle
 from ..sim.stepper import PIPELINE_DELAY_FRAMES, PipelinedStepper
@@ -163,7 +163,9 @@ def run_game(cfg: AppConfig, config_dir: Path | None = None, windowed: bool = Fa
         menu = GameMenu(drive_cfg.session.display)
         menu.open()
         try:
-            reason = run_free_drive(drive_cfg, menu=menu)
+            reason = RESTART
+            while reason == RESTART:  # Esc > Restart: same settings, fresh drive
+                reason = run_free_drive(drive_cfg, menu=menu)
         finally:
             menu.close()
         if reason != TO_MENU:

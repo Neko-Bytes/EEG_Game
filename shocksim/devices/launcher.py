@@ -152,12 +152,25 @@ class Launcher:
 
         foot = ttk.Frame(root, padding=(20, 6, 20, 16))
         foot.pack(fill="x")
-        self._warning = ttk.Label(foot, text="", style="Warn.TLabel", wraplength=480)
-        self._warning.pack(side="left")
-        ttk.Button(foot, text="Start driving", style="Big.TButton", command=self._start).pack(
-            side="right"
+        # plain tk buttons: the themed ttk button showed no text on this PC
+        start = tk.Button(
+            foot,
+            text="Start driving",
+            command=self._start,
+            font=("Segoe UI", 14, "bold"),
+            bg="#2e7d32",
+            fg="white",
+            activebackground="#1b5e20",
+            activeforeground="white",
+            padx=24,
+            pady=8,
         )
-        ttk.Button(foot, text="Quit", command=self._quit).pack(side="right", padx=12)
+        start.pack(side="right")
+        tk.Button(
+            foot, text="Quit", command=self._quit, font=("Segoe UI", 12), padx=14, pady=6
+        ).pack(side="right", padx=12)
+        self._warning = ttk.Label(foot, text="", style="Warn.TLabel", wraplength=480)
+        self._warning.pack(side="left", fill="x", expand=True)
         self._refresh_notes()
 
     def _add(self, page: ttk.Frame, row: int, control: Control) -> None:
