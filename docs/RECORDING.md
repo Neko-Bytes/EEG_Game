@@ -54,3 +54,13 @@ Tick all three next to the eego streams in LabRecorder.
 3. The laptop's `analyze_xdf.py` still looks for the old `disturbance_*` names: it needs updating
    to our `*_ONSET` / `COLLISION_*` names (that file is on the `eeg-laptop-sync` branch and is
    not touched from here).
+
+## LSL status light (2026-12-15)
+
+The game opens its three LSL streams the moment it starts (before the launcher shows), so the
+recording PC can connect while the participant is still choosing settings. The launcher and the
+Esc menu show one status line: green = an EEG stream is visible and a recorder is reading our
+streams, amber = streams live but still waiting for the EEG stream and/or the recorder, red =
+LSL could not start. `lsl_api.cfg` (`KnownPeers`) in the home folder lists the other PC when
+multicast does not cross the switch. To test the link without the game:
+`python tools/lsl_test_sender.py --seconds 120` (close the game first: same stream names).

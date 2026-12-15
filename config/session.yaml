@@ -267,6 +267,7 @@ recording:
   incident_cooldown_s: 3.0
   collision_merge_s: 1.0
   event_aftermath_s: 5.0       # a collision this long after a shock event ends is blamed on it
+  status_poll_s: 3.0           # LSL status light: how often to look for the EEG stream / recorder
 
 # The maps the game offers. `settings` replaces keys of the sections above for that map.
 # Recommended traffic (= the defaults) is the densest measured to keep 99% of frames at 29+ fps.

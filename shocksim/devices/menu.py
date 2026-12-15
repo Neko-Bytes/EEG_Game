@@ -13,6 +13,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 from ..config import DisplayConfig  # noqa: E402
+from ..core.lsl_status import OFF, READY, LslStatus  # noqa: E402
 
 T = TypeVar("T")
 
@@ -21,14 +22,22 @@ WHITE = (240, 240, 240)
 GREY = (140, 145, 155)
 HIGHLIGHT = (255, 196, 0)
 MENU_FPS = 30
+STATUS_COLORS = {OFF: (220, 60, 60), READY: (70, 200, 90)}  # anything else: amber
+AMBER = (255, 170, 0)
 
 ESC, CLOSED = -1, -2  # _choose results besides an item index
 QUIT, RESUME, TO_MENU, RESTART = "quit", "resume", "menu", "restart"
 
 
 class GameMenu:
-    def __init__(self, cfg: DisplayConfig, title: str = "EEG Drive") -> None:
+    def __init__(
+        self,
+        cfg: DisplayConfig,
+        title: str = "EEG Drive",
+        status: Callable[[], LslStatus] | None = None,
+    ) -> None:
         self.cfg = cfg
+        self._status = status
         self.title = title
         self.quit_requested = False  # window closed while loading
         self._clock = pygame.time.Clock()
@@ -170,6 +179,7 @@ class GameMenu:
         if hint:
             self._centered(screen, self._small, hint, GREY, h - 120)
         self._centered(screen, self._small, "Arrows + Enter, or the mouse", GREY, h - 70)
+        self._draw_status(screen)
         pygame.display.flip()
         return rects
 
@@ -178,7 +188,18 @@ class GameMenu:
         h = screen.get_height()
         self._centered(screen, self._big, title, WHITE, h // 3)
         self._centered(screen, self._small, text, GREY, h // 2)
+        self._draw_status(screen)
         pygame.display.flip()
+
+    def _draw_status(self, screen: pygame.Surface) -> None:
+        """LSL light in the top-left corner: a coloured dot and one line of text."""
+        if self._status is None or self._small is None:
+            return
+        st = self._status()
+        color = STATUS_COLORS.get(st.level(), AMBER)
+        x, y = 28, 28
+        pygame.draw.circle(screen, color, (x + 12, y + 16), 12)
+        screen.blit(self._small.render(st.text(), True, WHITE), (x + 34, y))
 
 
 def _hit(rects: list[pygame.Rect], pos: tuple[int, int], default: int) -> int:

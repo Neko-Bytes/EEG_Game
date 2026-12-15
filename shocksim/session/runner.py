@@ -22,6 +22,7 @@ from ..devices.display import Display
 from ..devices.launcher import START, Launcher
 from ..devices.menu import QUIT, RESTART, TO_MENU, GameMenu
 from ..events import registry
+from ..recording.lsl_status import LslMonitor
 from ..recording.session_recording import open_recording
 from ..sim.connection import CarlaHandles, carla_session
 from ..sim.ego import EgoVehicle
@@ -193,7 +194,11 @@ def run_game(cfg: AppConfig, config_dir: Path | None = None, windowed: bool = Fa
     time limit; Esc pauses it (Resume / Back to launcher / Quit). Settings are saved in
     config/player.yaml. windowed: always drive in a window (for testing)."""
     player = load_player(cfg, config_dir)
-    launcher = Launcher(LauncherModel(cfg))
+    monitor = LslMonitor(
+        cfg.session.recording, 1.0 / cfg.session.carla.fixed_delta_s
+    )  # streams live from game start, so the recording PC can connect before the drive
+    monitor.start()
+    launcher = Launcher(LauncherModel(cfg), monitor.status)
     while True:
         choice, changed = launcher.run(player)
         if changed != player:
@@ -207,7 +212,7 @@ def run_game(cfg: AppConfig, config_dir: Path | None = None, windowed: bool = Fa
             s = drive_cfg.session
             display = replace(s.display, fullscreen=False)
             drive_cfg = replace(drive_cfg, session=replace(s, display=display))
-        menu = GameMenu(drive_cfg.session.display)
+        menu = GameMenu(drive_cfg.session.display, status=monitor.status)
         menu.open()
         try:
             reason = RESTART

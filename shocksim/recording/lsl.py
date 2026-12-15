@@ -42,16 +42,37 @@ def lsl_clock() -> float:
     return float(local_clock())
 
 
+_OUTLETS: dict[tuple[str, str, float], Outlet] = {}
+
+
 def make_outlet(
     name: str, kind: str, channels: list[str], rate_hz: float, fmt: str, source_id: str
 ) -> Outlet:
+    """One outlet per stream for the whole program: the second drive reuses the first
+    drive's outlet, so a recorder on another PC keeps its connection between drives."""
+    key = (name, source_id, rate_hz)
+    if key in _OUTLETS:
+        return _OUTLETS[key]
     from pylsl import StreamInfo, StreamOutlet
 
     info = StreamInfo(name, kind, len(channels), rate_hz, fmt, source_id)  # type: ignore[arg-type]
     labels = info.desc().append_child("channels")
     for label in channels:
         labels.append_child("channel").append_child_value("label", label)
-    return StreamOutlet(info)  # type: ignore[no-any-return]
+    outlet: Outlet = StreamOutlet(info)  # type: ignore[assignment]
+    _OUTLETS[key] = outlet
+    return outlet
+
+
+def consumers_connected() -> bool:
+    """True when something (LabRecorder, another PC) is reading any of our streams."""
+    return any(bool(getattr(o, "have_consumers", lambda: False)()) for o in _OUTLETS.values())
+
+
+def announce_streams(cfg: RecordingConfig, rate_hz: float) -> None:
+    """Create the three streams now (game start), so other computers see them at once."""
+    LslMarkerSink(cfg)
+    LslTelemetry(cfg, rate_hz / cfg.telemetry_every_frames)
 
 
 class LslMarkerSink:

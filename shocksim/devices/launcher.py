@@ -10,11 +10,13 @@ core/launcher_model.py; this file only draws it and reports the choices.
 from __future__ import annotations
 
 import tkinter as tk
+from collections.abc import Callable
 from tkinter import ttk
 from typing import Any
 
 from ..config import PlayerSettings
 from ..core.launcher_model import WARN, Choice, Control, LauncherModel, Slider, Toggle
+from ..core.lsl_status import OFF, READY, LslStatus
 
 START, QUIT = "start", "quit"
 
@@ -22,6 +24,9 @@ TITLE = "EEG Drive"
 GREEN = "#2e7d32"
 ORANGE = "#c25e00"
 GREY = "#5f6368"
+RED = "#c62828"
+STATUS_COLORS = {OFF: RED, READY: GREEN}  # anything else (waiting) is ORANGE
+STATUS_EVERY_MS = 1000
 
 
 def _dpi_aware() -> None:
@@ -71,8 +76,11 @@ class Tooltip:
 
 
 class Launcher:
-    def __init__(self, model: LauncherModel) -> None:
+    def __init__(self, model: LauncherModel, status: Callable[[], LslStatus] | None = None) -> None:
         self.model = model
+        self._status = status
+        self._lsl_dot: tk.Label | None = None
+        self._lsl_text: ttk.Label | None = None
         self._player: PlayerSettings | None = None
         self._choice = QUIT
         self._root: tk.Tk | None = None
@@ -103,6 +111,7 @@ class Launcher:
         style.configure("TLabel", font=("Segoe UI", 11))
         style.configure("TCheckbutton", font=("Segoe UI", 11))
         self._build()
+        self._tick_status()
         root.update_idletasks()
         w, h = 820, 600
         x = (root.winfo_screenwidth() - w) // 2
@@ -113,6 +122,18 @@ class Launcher:
         root.mainloop()
         assert self._player is not None
         return self._choice, self._player
+
+    def _tick_status(self) -> None:
+        """Refresh the LSL light (green = EEG seen and recorder connected, amber = waiting,
+        red = LSL not working) once a second while the window is open."""
+        root = self._root
+        if root is None or self._status is None:
+            return
+        if self._lsl_dot is not None and self._lsl_text is not None:
+            st = self._status()
+            self._lsl_dot.configure(fg=STATUS_COLORS.get(st.level(), ORANGE))
+            self._lsl_text.configure(text=st.text())
+        root.after(STATUS_EVERY_MS, self._tick_status)
 
     # building --------------------------------------------------------------------------
 
@@ -134,6 +155,14 @@ class Launcher:
             text="Choose your settings, then press Start (Esc while driving pauses).",
             style="Note.TLabel",
         ).pack(side="left", padx=16, pady=(8, 0))
+
+        if self._status is not None:
+            row = ttk.Frame(root, padding=(20, 0, 20, 0))
+            row.pack(fill="x")
+            self._lsl_dot = tk.Label(row, text="●", font=("Segoe UI", 16))
+            self._lsl_dot.pack(side="left")
+            self._lsl_text = ttk.Label(row, text="", font=("Segoe UI", 11, "bold"))
+            self._lsl_text.pack(side="left", padx=6)
 
         book = ttk.Notebook(root)
         book.pack(fill="both", expand=True, padx=16, pady=8)

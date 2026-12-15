@@ -348,6 +348,7 @@ class RecordingConfig:
     incident_cooldown_s: float  # the same kind of incident is not logged again within this
     event_aftermath_s: float  # a collision this long after a shock event ends is blamed on it
     collision_merge_s: float  # hits of the same object within this count as one collision
+    status_poll_s: float  # the launcher/menu LSL indicator looks for the EEG stream this often
 
     def data_path(self) -> Path:
         p = Path(self.data_dir)
