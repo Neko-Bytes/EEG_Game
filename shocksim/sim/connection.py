@@ -98,14 +98,24 @@ def clear_leftovers(client: Any, world: Any) -> int:
     return len(ids)
 
 
-def apply_weather(world: Any, preset: str) -> None:
+def apply_weather(world: Any, preset: str, min_sun_altitude_deg: float = 0.0) -> None:
     """Set a named weather preset. Weather resets when a map loads, so call it after."""
     import carla
 
-    weather = getattr(carla.WeatherParameters, preset, None)
-    if not isinstance(weather, carla.WeatherParameters):
+    found = getattr(carla.WeatherParameters, preset, None)
+    if not isinstance(found, carla.WeatherParameters):
         names = sorted(n for n in dir(carla.WeatherParameters) if n[:1].isupper())
         raise ValueError(f"carla.weather {preset!r} is not a CARLA preset; choose from {names}")
+    weather: Any = found
+    if 0 < weather.sun_altitude_angle < min_sun_altitude_deg:
+        weather = carla.WeatherParameters(
+            **{
+                n: getattr(weather, n)
+                for n in dir(weather)
+                if not n.startswith("_") and isinstance(getattr(weather, n), float)
+            }
+        )
+        weather.sun_altitude_angle = min_sun_altitude_deg
     world.set_weather(weather)
     log.info("weather: %s", preset)
 
@@ -114,7 +124,7 @@ def apply_weather(world: Any, preset: str) -> None:
 def carla_session(cfg: CarlaConfig) -> Iterator[CarlaHandles]:
     client = connect(cfg)
     world = load_map(client, cfg.map, cfg.map_load_timeout_s, cfg.timeout_s)
-    apply_weather(world, cfg.weather)
+    apply_weather(world, cfg.weather, cfg.min_sun_altitude_deg)
     original_settings = world.get_settings()
     traffic_manager = client.get_trafficmanager(cfg.traffic_manager_port)
     actors = ActorRegistry(client)

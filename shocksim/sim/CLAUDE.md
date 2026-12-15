@@ -102,3 +102,14 @@ same PR, so no session has to rediscover it. Facts only, with the date measured.
   Town10HD_Opt has 11 `BP_BusStop*` objects. Our code never transforms map props (2026-12-15).
 - Fullscreen on a scaled Windows desktop (4K at 150%): plain `pygame.FULLSCREEN` at 1920x1080
   covers only a quarter of the screen. Use `FULLSCREEN | SCALED` in both menu and display.
+- Traffic (2026-12-15, `tools/traffic_probe.py`, Town10HD_Opt, 60 cars, 200 s): TM cars enter a
+  junction on green even when the lane after it is full and then sit in it until the queue
+  ahead moves (26 such stops). `sim/traffic_rules.py:JunctionClearer` holds cars before such a
+  junction (`vehicle_percentage_speed_difference` 100 = stop): 13 stops, 99.67% smooth.
+  The rest wait for crossing traffic inside the junction. `vehicle.get_traffic_light()` is None
+  inside a junction. Positions via `world.get_snapshot().find(id)` cost no server call.
+- Weather (2026-12-15, `tools/weather_probe.py`): ClearNoon's sun is already 45 deg (azimuth
+  -1 = unset). Sun at 30 deg or lower, facing it, glares; 40+ does not. Scattering, cloudiness
+  and sun height 40-75 barely change the grey look (mean brightness 100-106 of 255): colour
+  must come from outside CARLA (NVIDIA digital vibrance). `carla.min_sun_altitude_deg` lifts
+  low-sun presets (sunsets) to 40.

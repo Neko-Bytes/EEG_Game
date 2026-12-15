@@ -6,6 +6,10 @@ carla:
   port: 2000
   timeout_s: 20.0
   weather: ClearNoon       # a CARLA preset (ClearNoon, ClearSunset, CloudyNoon, ...); the map default is grey
+  # Lowest sun height for daytime presets. Measured 2026-12-15 (Town10HD, camera facing the
+  # sun): glare at 30 deg or lower, none at 40+. ClearNoon is 45 already; sunset presets are
+  # raised to this so the sun never blinds the screen. 0 = presets as they are.
+  min_sun_altitude_deg: 40
   streaming_settle_frames: 60  # world steps after placing the car, so its area streams in
   tile_stream_distance_m: 1000   # big maps: map loaded this far around the car (CARLA default 3000)
   actor_active_distance_m: 0     # big maps: other actors active this far (0 = CARLA's 2000)
@@ -187,6 +191,18 @@ traffic:
   moved_check_s: 8.0           # a moved car should drive off within this (logged)
   moved_drive_min_m: 5.0
   still_speed_mps: 0.5
+  # Do not block the box: a car about to enter a junction waits before it when the lane it
+  # will leave by is full of queueing cars, so nobody sits in the junction until the light
+  # ahead turns green. 0 turns the rule off.
+  box_every_s: 0.25
+  box_look_m: 30.0
+  box_pocket_m: 10.0
+  box_radius_m: 2.5
+  box_slow_mps: 2.0
+  box_brake_mps2: 3.5
+  box_margin_m: 3.0
+  box_max_hold_s: 12.0
+  box_cooldown_s: 20.0
   stuck_min_distance_m: 50.0   # never move a stuck car this close to the driver (mirrors)
   queue_look_m: 60.0           # a still car with a red light this far ahead is just queueing
   move_lift_m: 0.2             # spawn points float 0.5-0.9 m above the road: cars dropped in

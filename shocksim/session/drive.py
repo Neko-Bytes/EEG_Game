@@ -21,6 +21,7 @@ from ..devices.display import Display
 from ..sim.ego import EgoVehicle
 from ..sim.stepper import PipelinedStepper
 from ..sim.traffic import TrafficKeeper, driver_view
+from ..sim.traffic_rules import JunctionClearer
 from .state import DriveState, PhotodiodeSink
 from .systems import BaseSystem, LoopContext
 
@@ -117,6 +118,29 @@ class TrafficKeeperSystem(BaseSystem):
 
     def teardown(self, ctx: LoopContext) -> None:
         log.info("traffic keeper: %s", self.keeper.summary())
+
+
+class JunctionSystem(BaseSystem):
+    """Do not block the box: a few times a second, cars about to enter a junction whose exit
+    lane is full wait before it (sim/traffic_rules.py). Runs between world wait and step."""
+
+    name = "junction_rules"
+
+    def __init__(self, clearer: JunctionClearer, car_ids: list[int], every_s: float) -> None:
+        self.clearer = clearer
+        self.car_ids = car_ids
+        self.every_s = every_s
+        self._next_s = 0.0
+
+    def tick(self, ctx: LoopContext) -> None:
+        now = ctx.clock.sim_time_s
+        if now < self._next_s:
+            return
+        self._next_s = now + self.every_s
+        self.clearer.step(self.car_ids, now)
+
+    def teardown(self, ctx: LoopContext) -> None:
+        log.info("junction rules: %d cars held before a full junction exit", self.clearer.holds)
 
 
 class SoundSystem(BaseSystem):

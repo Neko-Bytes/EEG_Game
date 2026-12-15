@@ -25,10 +25,12 @@ from ..sim.connection import CarlaHandles, carla_session
 from ..sim.ego import EgoVehicle
 from ..sim.stepper import PIPELINE_DELAY_FRAMES, PipelinedStepper
 from ..sim.traffic import CityTraffic, TrafficKeeper, road_spawn_points
+from ..sim.traffic_rules import JunctionClearer
 from .drive import (
     DisplaySystem,
     FrameStatsSystem,
     InputSystem,
+    JunctionSystem,
     SoundSystem,
     TrafficKeeperSystem,
     VehicleControlSystem,
@@ -89,6 +91,9 @@ def run_free_drive(
                 )
                 t = s.traffic
                 keep = [TrafficKeeperSystem(keeper, ego, t.recycle_every_s, t.nav_sample_every_s)]
+                if t.box_look_m > 0:
+                    clearer = JunctionClearer(sim.world, town, sim.traffic_manager, t)
+                    keep.append(JunctionSystem(clearer, city.vehicles, t.box_every_s))
             return sim, ego, keep
 
         if menu is None:

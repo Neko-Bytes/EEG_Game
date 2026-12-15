@@ -30,6 +30,9 @@ class CarlaConfig:
     port: int
     timeout_s: float
     weather: str  # name of a carla.WeatherParameters preset, e.g. ClearNoon
+    min_sun_altitude_deg: (
+        float  # a daytime preset with a lower sun gets this height (glare); 0 = off
+    )
     streaming_settle_frames: int  # steps after placing the car before spawning traffic
     # big maps (Town12): how far around the car map tiles stay loaded, and how far other
     # actors stay active (CARLA defaults 3000 m / 2000 m); 0 = leave CARLA's value
@@ -220,6 +223,15 @@ class TrafficConfig:
     stuck_min_distance_m: float  # stuck cars nearer to the driver than this stay (you see them)
     queue_look_m: float  # a still car with a red light this far ahead is queueing, not stuck
     move_lift_m: float  # moved cars are put this far above the road (no drop, no clipping)
+    box_every_s: float  # how often the rule looks at the cars
+    box_look_m: float  # "do not block the box": watch junctions this far ahead of a car
+    box_pocket_m: float  # a car may not enter if this much of the exit lane is full of slow cars
+    box_radius_m: float  # a slow car within this distance of the pocket's centre line blocks it
+    box_slow_mps: float  # cars slower than this count as queueing
+    box_brake_mps2: float  # braking assumed when deciding whether a car can still stop
+    box_margin_m: float  # stop at least this far before the junction
+    box_max_hold_s: float  # a car is held at most this long (gridlock always dissolves)
+    box_cooldown_s: float  # ...then it may not be held again for this long
 
     def validate(self) -> None:
         for name in ("vehicles", "cyclists", "walkers", "standing_people"):
@@ -229,6 +241,10 @@ class TrafficConfig:
         require(self.stuck_after_s > 0, "stuck_after_s: must be positive")
         require(self.moved_check_s > 0, "moved_check_s: must be positive")
         require(self.still_speed_mps > 0, "still_speed_mps: must be positive")
+        require(self.box_look_m >= 0, "box_look_m: must be >= 0 (0 = rule off)")
+        require(self.box_every_s > 0, "box_every_s: must be positive")
+        require(self.box_brake_mps2 > 0, "box_brake_mps2: must be positive")
+        require(self.box_max_hold_s > 0, "box_max_hold_s: must be positive")
         require(0 <= self.move_lift_m <= 1, "move_lift_m: must be 0-1")
         require(len(self.vehicle_types) >= 1, "vehicle_types: list at least one type")
         require(self.min_spawn_distance_m >= 0, "min_spawn_distance_m: must be >= 0")
