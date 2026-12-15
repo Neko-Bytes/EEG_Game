@@ -86,6 +86,17 @@ when a decision changes, update this file in the same branch.
   or none). Launcher in Tk (ships with Python, native widgets), pygame only for the drive,
   loading screen and pause. Sounds synthesised (no asset licences). Own test runs are short;
   the owner's drive is the long test.
+- **Recording and incidents (2026-12-15).** Direct EEG integration = LSL into the laptop's
+  LabRecorder (one XDF, clock offset recorded by LabRecorder). Stream `DrivingGameMarkers` keeps the
+  laptop's name and carries the plain marker name; `DrivingGameLog` has the same marker as JSON
+  (same timestamp); `DrivingGameTelemetry` 30 Hz float32. Every marker is stamped once with the LSL
+  clock in `LoopContext.emit`; the screen delay (2 frames) is measured by the M4 photodiode test and
+  goes in `recording.marker_offset_s`, not guessed. Files per drive in `data/<date>_<kind>/`
+  (events.csv, timeline.txt, telemetry.csv, meta.json). Incidents (collision vehicle/person/object,
+  hard brake, red light run, solid line) are logged in every drive with `cause=driver` or
+  `scenario:<type>` (event under way or ended < 5 s ago). Details: `docs/RECORDING.md`.
+- **Scenarios (2026-12-15).** Catalogue, fairness rules and rate limit in `docs/EVENTS.md`. Free
+  drive has no route, so hazards are placed dynamically on the lane ahead, not at recorded slots.
 
 ## Planned events (no custom animation needed)
 lead_brake, ped_dash (walker runs out from behind a parked vehicle), cyclist_swerve, red_light
@@ -104,7 +115,7 @@ no event type twice in a row, types balanced; plan seeded by participant ID.
 | M1 | Free drive with G923, driver camera, display, photodiode square | done: PR #2, #4 (PC setup), #5 (driving feel; tested 30 fps, owner OK) |
 | M2 | A playable driving game: maps, living city, car feel + gears, mirrors, menu, sound | built 2026-12-11 on stacked branches m2-city .. m2-sound; waiting for the owner's test, then merge |
 | M3 | Event framework in use + first events + event sandbox tool | |
-| M4 | LSL markers and telemetry, photodiode timing test | |
+| M4 | LSL markers and telemetry, photodiode timing test | part a built 2026-12-15 (branch m4a-logging: LSL + files + incident log, tested with listeners); photodiode timing test and the real LabRecorder check are open |
 | M5 | Remaining events, sounds, scheduler wiring, baselines, blocks, surveys | |
 | M6 | Force feedback, tuning, pilot, analysis starter | |
 

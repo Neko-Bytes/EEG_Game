@@ -125,6 +125,7 @@ class ShockEvent(Generic[P]):
                 self.state = EventState.ACTIVE
                 self.onset_frame = ctx.clock.frame
                 self.onset_time_s = ctx.clock.sim_time_s
+                ctx.begin_event(self.event_type)
                 ctx.emit(
                     self.marker(markers.STAGE_ONSET), slot=self.slot_id, **self.onset_info(ctx)
                 )
@@ -134,6 +135,7 @@ class ShockEvent(Generic[P]):
             if self.on_update(ctx) or timed_out:
                 self._cleanup()
                 self.state = EventState.DONE
+                ctx.end_event()
                 ctx.emit(self.marker(markers.STAGE_END), slot=self.slot_id, timed_out=timed_out)
 
     def abort(self, ctx: LoopContext, reason: str) -> None:
@@ -144,6 +146,7 @@ class ShockEvent(Generic[P]):
         self._cleanup()
         if was_active:
             self.state = EventState.DONE
+            ctx.end_event()
             ctx.emit(self.marker(markers.STAGE_END), slot=self.slot_id, aborted=reason)
         else:
             self.state = EventState.SKIPPED

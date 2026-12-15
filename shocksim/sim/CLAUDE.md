@@ -113,3 +113,7 @@ same PR, so no session has to rediscover it. Facts only, with the date measured.
   and sun height 40-75 barely change the grey look (mean brightness 100-106 of 255): colour
   must come from outside CARLA (NVIDIA digital vibrance). `carla.min_sun_altitude_deg` lifts
   low-sun presets (sunsets) to 40.
+- Sensors `sensor.other.collision` and `sensor.other.lane_invasion` exist in CARLA 1.0 (2026-12-15).
+  Collision `other_actor.type_id` for walls/props is `static.prop.*` etc. A car pushing against a
+  barrier fires hits again and again: merge with a sliding window (core/incidents.Cooldown).
+  Marker-to-listener delay over LSL on the same PC: 0.3 ms median.

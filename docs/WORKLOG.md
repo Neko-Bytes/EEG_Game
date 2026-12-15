@@ -4,6 +4,23 @@ Newest first. Every work session adds an entry: date, branch/PR, what changed, w
 tested on the work PC and the result, problems left open. Keep entries short and factual so
 anyone (or any AI session) can see what happened and revert a change if needed.
 
+## 2026-12-15 · branches m2-fixes, m4a-logging (not merged, stacked on m2-sound)
+- m2-fixes (owner's test report): fullscreen filled only a quarter of a 4K screen at 150% scaling
+  -> `FULLSCREEN | SCALED`; launcher Start button had no text -> plain tk buttons; Esc menu has
+  Restart; bus stops: not our code (Town12 props cannot be moved or listed from Python), asked the
+  owner where. Traffic: "do not block the box" rule (`sim/traffic_rules.py`), 26 -> 13 cars sitting
+  in junctions in a 200 s probe, 99.67% smooth; `carla.min_sun_altitude_deg` 40 (glare below 30);
+  colour cannot be changed from CARLA 1.0 (suggest NVIDIA digital vibrance).
+- m4a-logging: LSL outlets (markers, JSON log, 30 Hz telemetry) + per-drive files + incident
+  detectors (collision by kind, hard brake, red light run, solid line) with `cause` driver or
+  scenario; docs `RECORDING.md`, `EVENTS.md` (scenario catalogue). Tested with
+  `tools/recording_test.py` (autopilot 40 s, LSL listeners, a barrier dropped in front): marker
+  arrival delay 0.3 ms median, telemetry 1201 of 1201 frames, files equal to the stream, collision
+  logged as COLLISION_OBJECT cause=driver, 99.92% of frames at 29+ fps.
+- Open: real LabRecorder + eego check on the EEG laptop; photodiode timing test (sets
+  `marker_offset_s`); the laptop's `analyze_xdf.py` needs our marker names; events themselves
+  (M3) are next; owner has not yet tried m2-fixes.
+
 ## 2026-12-11 · branches m2b-feel-spawning, m2c-game-menu, m2-city, m2-car-feel, m2-mirrors, m2-launcher, m2-sound (not merged, stacked)
 - m2b/m2c (earlier today): pedals untouched read as released, GTA-style hidden spawning,
   pygame game menu and Esc pause. Owner test: not good enough (cars appearing/standing in

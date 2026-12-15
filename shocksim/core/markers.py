@@ -32,6 +32,15 @@ PAUSE_END = "PAUSE_END"
 
 PHOTODIODE_TEST = "PHOTODIODE_TEST"
 
+# What happens to the driver, whoever causes it (see core/incidents.py). The details
+# (cause, other party, speed, impulse) go in the marker's info and the log stream.
+COLLISION_VEHICLE = "COLLISION_VEHICLE"
+COLLISION_PERSON = "COLLISION_PERSON"  # pedestrian or cyclist
+COLLISION_OBJECT = "COLLISION_OBJECT"  # building, pole, kerb, prop...
+HARD_BRAKE = "HARD_BRAKE"
+RED_LIGHT_RUN = "RED_LIGHT_RUN"  # the driver entered a junction on red
+LANE_INVASION = "LANE_INVASION"  # crossed a solid line
+
 # Lifecycle stages of a shock event (see events/base.py)
 STAGE_ARMED = "ARMED"
 STAGE_ONSET = "ONSET"
@@ -82,4 +91,5 @@ class Marker:
     frame: int
     sim_time_s: float
     wall_time_s: float  # time.perf_counter() when emitted
+    lsl_time_s: float = 0.0  # LSL clock when emitted: the one timestamp all outputs share
     info: dict[str, Any] = field(default_factory=dict)

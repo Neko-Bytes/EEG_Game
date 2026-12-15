@@ -21,17 +21,22 @@ from ..devices.controls import make_input_device
 from ..devices.display import Display
 from ..devices.launcher import START, Launcher
 from ..devices.menu import QUIT, RESTART, TO_MENU, GameMenu
+from ..events import registry
+from ..recording.session_recording import open_recording
 from ..sim.connection import CarlaHandles, carla_session
 from ..sim.ego import EgoVehicle
+from ..sim.incidents import IncidentSensors
 from ..sim.stepper import PIPELINE_DELAY_FRAMES, PipelinedStepper
 from ..sim.traffic import CityTraffic, TrafficKeeper, road_spawn_points
 from ..sim.traffic_rules import JunctionClearer
 from .drive import (
     DisplaySystem,
     FrameStatsSystem,
+    IncidentSystem,
     InputSystem,
     JunctionSystem,
     SoundSystem,
+    TelemetrySystem,
     TrafficKeeperSystem,
     VehicleControlSystem,
     WorldStepSystem,
@@ -64,8 +69,20 @@ def run_free_drive(
     # in frame k + 1 and drawn at the start of frame k + 2. The first draw after the
     # event (frame k + 1) still shows the older picture, so the square skips that one.
     photodiode = PhotodiodeSink(state, delay_frames=PIPELINE_DELAY_FRAMES)
-    sinks = MultiSink([ConsoleSink(), photodiode])
-    ctx = LoopContext(clock=SimClock(), markers=sinks, dt_s=s.carla.fixed_delta_s)
+    rec = open_recording(
+        s.recording,
+        "autopilot_test" if autopilot else "free_drive",
+        1.0 / s.carla.fixed_delta_s,
+        meta={"map": cfg.map_key, "weather": s.carla.weather, "traffic": s.traffic.vehicles},
+    )
+    sinks = MultiSink([ConsoleSink(), photodiode, *rec.marker_sinks])
+    ctx = LoopContext(
+        clock=SimClock(),
+        markers=sinks,
+        dt_s=s.carla.fixed_delta_s,
+        stamp=rec.stamp,
+        aftermath_s=s.recording.event_aftermath_s,
+    )
     stats = FrameStatsSystem(target_fps=s.carla.target_fps)
 
     with ExitStack() as cleanup:  # leaves CARLA clean however the drive ends
@@ -104,6 +121,7 @@ def run_free_drive(
             if menu.quit_requested:
                 return QUIT
         stepper = PipelinedStepper(sim.tick)
+        event_ids = {n: i + 1 for i, n in enumerate(sorted(registry.available()))}
         if autopilot:
             ego.set_autopilot(sim.traffic_manager)
             log.info("autopilot: the car drives itself; wheel and pedals are ignored")
@@ -125,6 +143,17 @@ def run_free_drive(
             InputSystem(make_input_device(controls), state),
             WorldWaitSystem(stepper, ego, state),
             *keep,
+            TelemetrySystem(
+                sim.world, ego, state, rec.telemetry, s.recording.telemetry_every_frames, event_ids
+            ),
+            IncidentSystem(
+                IncidentSensors.spawn(sim.world, sim.actors, ego.vehicle),
+                sim.world,
+                sim.world.get_map(),
+                ego,
+                state,
+                s.recording,
+            ),
             *control,
             SoundSystem(Audio(s.sound), state),
             WorldStepSystem(stepper, ego, state),

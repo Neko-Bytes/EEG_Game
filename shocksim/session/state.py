@@ -1,8 +1,8 @@
 """Small shared objects that pass data between systems within one frame.
 
 Each object has one writer: InputSystem writes `control`, WorldWaitSystem writes
-`carla_frame` and `speed_kmh`, WorldStepSystem writes `image`, PhotodiodeSink writes
-`photodiode_on`.
+`carla_frame` and `speed_kmh`, TelemetrySystem the accelerations, WorldStepSystem writes
+`image`, PhotodiodeSink writes `photodiode_on`.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ class DriveState:
     mirrors: dict[str, bytes | None] = field(default_factory=dict)  # mirror name -> picture
     speed_kmh: float = 0.0
     yaw_rate_dps: float = 0.0  # how fast the car turns (for tyre sounds)
+    accel_long_mps2: float = 0.0  # written by TelemetrySystem
+    accel_lat_mps2: float = 0.0
     gear: str = "D"  # R / N / D, written by VehicleControlSystem
     hint: str = ""  # a short message on screen (e.g. "Slow down to change gear")
     hint_until_s: float = 0.0

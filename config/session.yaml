@@ -240,9 +240,20 @@ schedule:
     - door_open
 
 recording:
-  lsl: true
-  csv: true
-  data_dir: data
+  lsl: true                    # markers + telemetry over LSL; LabRecorder saves them with the EEG
+  csv: true                    # also files in <data_dir>/<date_time>_<kind>/ (events, timeline, telemetry)
+  data_dir: data               # participant recordings: git-ignored, never read by Claude
+  marker_stream: DrivingGameMarkers   # the name the EEG laptop's LabRecorder setup expects
+  log_stream: DrivingGameLog          # JSON details of each marker, same timestamp
+  telemetry_stream: DrivingGameTelemetry
+  source_id: driving_game_pc1
+  telemetry_every_frames: 1
+  marker_offset_s: 0.0         # + = later. Measured screen delay goes here (M4 timing test)
+  hard_brake_mps2: 7.0         # ~0.7 g; a normal stop is 2-4
+  hard_brake_min_kmh: 20.0
+  incident_cooldown_s: 3.0
+  collision_merge_s: 1.0
+  event_aftermath_s: 5.0       # a collision this long after a shock event ends is blamed on it
 
 # The maps the game offers. `settings` replaces keys of the sections above for that map.
 # Recommended traffic (= the defaults) is the densest measured to keep 99% of frames at 29+ fps.

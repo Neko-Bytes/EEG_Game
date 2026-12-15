@@ -12,13 +12,19 @@ from __future__ import annotations
 import logging
 import math
 import time
+from typing import Any
 
+from ..config import RecordingConfig
+from ..core import markers
 from ..core.gears import GearBox, drive_command
+from ..core.incidents import Cooldown, HardBrakeDetector, RedLightWatcher, cause, collision_marker
 from ..core.sound_mix import CarSound, mix
+from ..core.telemetry import Telemetry
 from ..devices.audio import Audio
 from ..devices.controls import InputDevice
 from ..devices.display import Display
 from ..sim.ego import EgoVehicle
+from ..sim.incidents import IncidentSensors
 from ..sim.stepper import PipelinedStepper
 from ..sim.traffic import TrafficKeeper, driver_view
 from ..sim.traffic_rules import JunctionClearer
@@ -141,6 +147,140 @@ class JunctionSystem(BaseSystem):
 
     def teardown(self, ctx: LoopContext) -> None:
         log.info("junction rules: %d cars held before a full junction exit", self.clearer.holds)
+
+
+class TelemetrySystem(BaseSystem):
+    """The car's state every telemetry_every_frames frames, to every output (LSL stream and
+    CSV file) with the same LSL timestamp. Also keeps the accelerations in DriveState.
+    Reads the world snapshot, so it costs no server calls."""
+
+    name = "telemetry"
+
+    def __init__(
+        self,
+        world: Any,
+        ego: EgoVehicle,
+        state: DriveState,
+        outputs: list[Any],
+        every_frames: int,
+        event_ids: dict[str, int],
+    ) -> None:
+        self.world = world
+        self.ego = ego
+        self.state = state
+        self.outputs = outputs
+        self.every_frames = every_frames
+        self.event_ids = event_ids
+
+    def tick(self, ctx: LoopContext) -> None:
+        snap = self.world.get_snapshot().find(self.ego.vehicle.id)
+        if snap is None:
+            return
+        tf, acc = snap.get_transform(), snap.get_acceleration()
+        yaw = math.radians(tf.rotation.yaw)
+        s = self.state
+        s.accel_long_mps2 = acc.x * math.cos(yaw) + acc.y * math.sin(yaw)
+        s.accel_lat_mps2 = -acc.x * math.sin(yaw) + acc.y * math.cos(yaw)
+        if not self.outputs or ctx.clock.frame % self.every_frames:
+            return
+        loc = tf.location
+        row = Telemetry(
+            ctx.clock.frame,
+            ctx.clock.sim_time_s,
+            loc.x,
+            loc.y,
+            loc.z,
+            tf.rotation.yaw,
+            s.speed_kmh,
+            s.accel_long_mps2,
+            s.accel_lat_mps2,
+            s.yaw_rate_dps,
+            s.control.throttle,
+            s.control.brake,
+            s.control.steer,
+            s.gear,
+            self.event_ids.get(ctx.active_event, 0),
+        ).row()
+        stamp = ctx.stamp()
+        for out in self.outputs:
+            out.push(row, stamp)
+
+    def teardown(self, ctx: LoopContext) -> None:
+        for out in self.outputs:
+            out.close()
+
+
+class IncidentSystem(BaseSystem):
+    """What goes wrong for the driver, whoever causes it: collisions, hard braking, solid
+    lines crossed, red lights run. Each becomes a marker with `cause` ("driver" or
+    "scenario:<event>"), what was hit, and the car's speed. See core/incidents.py."""
+
+    name = "incidents"
+
+    def __init__(
+        self, sensors: IncidentSensors, world: Any, town: Any, ego: EgoVehicle,
+        state: DriveState, rec: RecordingConfig,
+    ) -> None:  # fmt: skip
+        self.sensors = sensors
+        self.world = world
+        self.town = town
+        self.ego = ego
+        self.state = state
+        self.merge = Cooldown(rec.collision_merge_s, sliding=True)
+        self.cool = Cooldown(rec.incident_cooldown_s)
+        self.brake = HardBrakeDetector(
+            rec.hard_brake_mps2, rec.hard_brake_min_kmh, rec.incident_cooldown_s
+        )
+        self.red = RedLightWatcher(rec.incident_cooldown_s)
+        self._light_before = ""
+        self.counts: dict[str, int] = {}
+
+    def _emit(self, ctx: LoopContext, name: str, **info: Any) -> None:
+        self.counts[name] = self.counts.get(name, 0) + 1
+        loc = self.ego.vehicle.get_location()
+        ctx.emit(
+            name,
+            cause=cause(ctx.active_event),
+            speed_kmh=round(self.state.speed_kmh, 1),
+            x=round(loc.x, 1),
+            y=round(loc.y, 1),
+            **info,
+        )
+
+    def tick(self, ctx: LoopContext) -> None:
+        now = ctx.clock.sim_time_s
+        for hit in self.sensors.drain_collisions():
+            if self.merge.ready(hit.other_id, now):
+                self._emit(
+                    ctx,
+                    collision_marker(hit.other_type),
+                    other=hit.other_type or "unknown",
+                    other_id=hit.other_id,
+                    impulse_ns=round(hit.impulse_ns),
+                    carla_frame=hit.carla_frame,
+                )
+        for _ in self.sensors.drain_lane_invasions():
+            if self.cool.ready("lane", now):
+                self._emit(ctx, markers.LANE_INVASION)
+        s = self.state
+        if self.brake.update(s.speed_kmh, s.accel_long_mps2, now):
+            self._emit(ctx, markers.HARD_BRAKE, decel_mps2=round(-s.accel_long_mps2, 1))
+        self._check_red_light(ctx, now)
+
+    def _check_red_light(self, ctx: LoopContext, now: float) -> None:
+        loc = self.ego.vehicle.get_location()
+        in_junction = bool(self.town.get_waypoint(loc).is_junction)
+        if not in_junction:
+            state = self.ego.vehicle.get_traffic_light_state()
+            self._light_before = (
+                str(state).lower() if self.ego.vehicle.is_at_traffic_light() else ""
+            )
+        if self.red.update(in_junction, self._light_before, now):
+            self._emit(ctx, markers.RED_LIGHT_RUN)
+
+    def teardown(self, ctx: LoopContext) -> None:
+        self.sensors.stop()
+        log.info("incidents: %s", self.counts or "none")
 
 
 class SoundSystem(BaseSystem):

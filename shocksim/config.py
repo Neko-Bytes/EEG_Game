@@ -321,9 +321,20 @@ class ScheduleConfig:
 
 @dataclass(frozen=True)
 class RecordingConfig:
-    lsl: bool
-    csv: bool
+    lsl: bool  # send markers, details and telemetry over LSL (LabRecorder puts them in the XDF)
+    csv: bool  # write the same to files in a folder per drive
     data_dir: str
+    marker_stream: str  # LSL stream names; the laptop's LabRecorder setup expects the first
+    log_stream: str  # one JSON line per marker with all its details, same timestamp
+    telemetry_stream: str
+    source_id: str
+    telemetry_every_frames: int  # 1 = every frame (30 Hz)
+    marker_offset_s: float  # added to marker timestamps; set after the photodiode timing test
+    hard_brake_mps2: float  # braking harder than this is logged as HARD_BRAKE
+    hard_brake_min_kmh: float
+    incident_cooldown_s: float  # the same kind of incident is not logged again within this
+    event_aftermath_s: float  # a collision this long after a shock event ends is blamed on it
+    collision_merge_s: float  # hits of the same object within this count as one collision
 
     def data_path(self) -> Path:
         p = Path(self.data_dir)
