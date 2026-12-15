@@ -131,7 +131,7 @@ class Monitor(threading.Thread):
                 rows[key] = dict(name=info.name(), host=info.hostname(),
                                  flowing=bool(flowing), rate=d["rate"],
                                  nominal=info.nominal_srate(), offsets=list(d["offsets"]),
-                                 channels=info.channel_count())
+                                 channels=info.channel_count(), source=info.source_id())
             game_hosts = {r["host"] for k, r in rows.items() if k in GAME_STREAMS}
             visible_game = [i.name() for i in self.seen.values() if i.name() in GAME_STREAMS]
             marker, mtime = self.last_marker
@@ -150,6 +150,12 @@ def evaluate(s):
     rows = s["rows"]
     eeg = rows.get("EEG")
     game_rows = [rows[k] for k in GAME_STREAMS if k in rows]
+
+    eeg_kind = "none"
+    if eeg:
+        nm, src = eeg["name"], (eeg.get("source") or "")
+        eeg_kind = ("fake" if "fake" in nm.lower() or "fake" in src.lower()
+                    else "real" if nm.upper().startswith("EE") else "unknown")
 
     connect = len(s["visible_game"]) > 0
     same_pc = connect and set(s["game_hosts"] or [s["me"]]) <= {s["me"]}
@@ -188,7 +194,7 @@ def evaluate(s):
                 "press Start, then start the drive."
                 if not s["labrecorder"] else
                 "All good. LabRecorder is open: Update, tick the 4 streams, Start.")
-    return dict(s, connect=connect, detect=detect, sync=sync, same_pc=same_pc,
+    return dict(s, eeg_kind=eeg_kind, connect=connect, detect=detect, sync=sync, same_pc=same_pc,
                 jitter=jitter, clock_offset=clock_offset, hint=hint,
                 eeg=eeg, tele=tele, mk=mk, eeg_ok=eeg_ok, game_ok=game_ok)
 
@@ -288,8 +294,14 @@ def run_window(mon, extra=None):
             vis = key in s["visible_game"] or (key == "EEG" and r)
             if r and r["flowing"]:
                 d.configure(fg=GREEN)
+                tag = ""
+                if key == "EEG":
+                    tag = {"fake": "   FAKE TEST SIGNAL, not your amplifier",
+                           "real": "   REAL eego amplifier",
+                           "unknown": "   (unknown source)"}[s["eeg_kind"]]
                 v.configure(text=(f"{r['rate']:.0f} Hz" if key != "DrivingGameMarkers" and key != "DrivingGameLog"
-                                  else "live") + f"  ({r['host']})", fg="#202124")
+                                  else "live") + f"  ({r['host']})" + tag,
+                            fg=(RED if key == "EEG" and s["eeg_kind"] == "fake" else "#202124"))
             elif vis:
                 d.configure(fg=AMBER)
                 v.configure(text="found, no data yet" if r else "found", fg="#5f6368")
@@ -297,7 +309,9 @@ def run_window(mon, extra=None):
                 d.configure(fg=GREY)
                 v.configure(text="not found", fg="#5f6368")
         allok = s["connect"] and s["detect"] and s["sync"]
-        if allok:
+        if allok and s["eeg_kind"] == "fake":
+            banner.configure(text="TEST MODE: EEG is FAKE", bg=AMBER)
+        elif allok:
             banner.configure(text="READY: connected, detected, synced", bg=GREEN)
         elif s["connect"] or s["eeg_ok"]:
             banner.configure(text="ALMOST: waiting for the rest", bg=AMBER)
@@ -309,6 +323,7 @@ def run_window(mon, extra=None):
         age = "-" if s["marker_age"] is None else f"{s['marker_age']:.0f} s ago"
         pc = ("this laptop (test mode)" if s["same_pc"] else ", ".join(s["game_hosts"]) or "-")
         info.configure(text=(
+            f"EEG source         {({'real':'REAL eego amplifier','fake':'FAKE test signal','unknown':'unknown','none':'none'})[s['eeg_kind']]}\n"
             f"Game PC            {pc}\n"
             f"Clock offset       {off}   (jitter {jit}, must be < {SYNC_JITTER_MS:.0f} ms)\n"
             f"Last game marker   {s['marker'] or '-'}  ({age}),  {s['marker_count']} so far\n"
