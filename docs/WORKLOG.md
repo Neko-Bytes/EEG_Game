@@ -4,6 +4,16 @@ Newest first. Every work session adds an entry: date, branch/PR, what changed, w
 tested on the work PC and the result, problems left open. Keep entries short and factual so
 anyone (or any AI session) can see what happened and revert a change if needed.
 
+## 2026-12-18 · branch lsl-status (not merged, stacked on m4a-logging)
+- LSL streams now open at game start; status light in the launcher and the pause menu; test
+  sender tool (`939afc5`).
+- Accident events in free drive: six events, timing plan, reaction logging, menu choice
+  "Accident events" (Normal / Often / Off), never on the big map; debris gap fix (`3645617`).
+- Tested: autopilot runs earlier (see the 2026-12-15 entry); last play log 2026-12-17, 37 s,
+  97.5% of frames at 29+ fps, 0 warnings. Owner has not yet judged the events on the G923.
+- Open: owner test of events and traffic; photodiode timing test; real LabRecorder check.
+- Next: branch `sound-recorded` (recorded engine and traffic sound instead of synthesis).
+
 ## 2026-12-15 · branches m2-fixes, m4a-logging (not merged, stacked on m2-sound)
 - m2-fixes (owner's test report): fullscreen filled only a quarter of a 4K screen at 150% scaling
   -> `FULLSCREEN | SCALED`; launcher Start button had no text -> plain tk buttons; Esc menu has
