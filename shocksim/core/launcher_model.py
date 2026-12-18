@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..config import AppConfig, PlayerSettings, brake_full_at
+from .sound_pack import SYNTH, recorded_packs
 
 OK, WARN = "ok", "warn"
 # settings that belong to a map: they reset to the map's recommended values on a map change
@@ -86,6 +87,9 @@ class LauncherModel:
         maps = [(k, m.label) for k, m in self.cfg.maps.items()]
         places = [(name, nice_name(name)) for name in s.ego.start_places_xy_m]
         weathers = [(w, nice_name(w)) for w in g.weather_choices]
+        sound_packs = [(SYNTH, "Built-in (synthesised)")] + [
+            (name, nice_name(name)) for name in recorded_packs()
+        ]
         return [
             (
                 "Drive",
@@ -193,6 +197,20 @@ class LauncherModel:
                         100,
                         5,
                         "Distant traffic hum of the city.",
+                    ),
+                    Slider(
+                        "sound_traffic_pct",
+                        "Cars around you",
+                        0,
+                        100,
+                        5,
+                        "The engines and tyres of the other cars, louder when they are close.",
+                    ),
+                    Choice(
+                        "sound_pack",
+                        "Sound set",
+                        sound_packs,
+                        "Recorded car sounds (assets/sounds) or the built-in synthesised ones.",
                     ),
                 ],
             ),

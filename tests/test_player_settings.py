@@ -46,6 +46,8 @@ def test_saved_choices_round_trip_and_apply(config_dir: Path) -> None:
         50,
         50,
         50,
+        50,
+        "synth",
     )
     save_player(chosen, config_dir)
     assert load_player(cfg, config_dir) == chosen

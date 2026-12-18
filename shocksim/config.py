@@ -478,6 +478,11 @@ class SoundConfig:
     road_pct: int  # road rumble and wind
     tyres_pct: int
     ambience_pct: int
+    traffic_pct: int  # the other cars' engines and tyres (volume 0-100)
+    pack: str  # sound pack: "synth" or a folder in assets/sounds (see its pack.yaml)
+    traffic_voices: int  # how many nearby cars are heard at once
+    traffic_hear_m: float  # cars farther than this are silent
+    traffic_refresh_s: float  # how often nearby cars are looked up
     sample_rate_hz: int
     engine_layers_rpm: list[float]  # one engine loop per rpm; neighbours are crossfaded
     idle_rpm: float
@@ -497,8 +502,17 @@ class SoundConfig:
     screech_side_full_mps2: float
 
     def validate(self) -> None:
-        for name in ("master_pct", "engine_pct", "road_pct", "tyres_pct", "ambience_pct"):
+        for name in (
+            "master_pct",
+            "engine_pct",
+            "road_pct",
+            "tyres_pct",
+            "ambience_pct",
+            "traffic_pct",
+        ):
             require(0 <= getattr(self, name) <= 100, f"{name}: must be 0-100")
+        require(0 <= self.traffic_voices <= 12, "traffic_voices: must be 0-12")
+        require(self.traffic_hear_m > 0 and self.traffic_refresh_s > 0, "traffic_*: positive")
         layers = self.engine_layers_rpm
         require(len(layers) >= 2 and layers == sorted(layers), "engine_layers_rpm: >= 2, rising")
         require(0 < self.idle_rpm < self.upshift_rpm < self.redline_rpm, "rpm order wrong")
@@ -630,6 +644,8 @@ class PlayerSettings:
     sound_road_pct: int
     sound_tyres_pct: int
     sound_ambience_pct: int
+    sound_traffic_pct: int
+    sound_pack: str
 
     @classmethod
     def defaults(cls, cfg: AppConfig, map_key: str | None = None) -> PlayerSettings:
@@ -654,6 +670,8 @@ class PlayerSettings:
             sound_road_pct=s.sound.road_pct,
             sound_tyres_pct=s.sound.tyres_pct,
             sound_ambience_pct=s.sound.ambience_pct,
+            sound_traffic_pct=s.sound.traffic_pct,
+            sound_pack=s.sound.pack,
         )
 
     def apply(self, cfg: AppConfig) -> AppConfig:
@@ -677,6 +695,8 @@ class PlayerSettings:
                 road_pct=self.sound_road_pct,
                 tyres_pct=self.sound_tyres_pct,
                 ambience_pct=self.sound_ambience_pct,
+                traffic_pct=self.sound_traffic_pct,
+                pack=self.sound_pack,
             ),
             controls=dataclasses.replace(
                 s.controls,

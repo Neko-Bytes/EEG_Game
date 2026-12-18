@@ -28,6 +28,7 @@ from ..events import registry
 from ..events.common import Env
 from ..recording.lsl_status import LslMonitor
 from ..recording.session_recording import open_recording
+from ..sim.car_hearing import NearbyCars
 from ..sim.connection import CarlaHandles, carla_session
 from ..sim.ego import EgoVehicle
 from ..sim.incidents import IncidentSensors
@@ -92,6 +93,7 @@ def run_free_drive(
     )
     stats = FrameStatsSystem(target_fps=s.carla.target_fps)
 
+    hearing: list[NearbyCars] = []  # the cars to hear (filled when traffic is spawned)
     with ExitStack() as cleanup:  # leaves CARLA clean however the drive ends
 
         def prepare() -> tuple[CarlaHandles, EgoVehicle, list[BaseSystem]]:
@@ -115,6 +117,11 @@ def run_free_drive(
                 )
                 t = s.traffic
                 keep = [TrafficKeeperSystem(keeper, ego, t.recycle_every_s, t.nav_sample_every_s)]
+                hearing.append(
+                    NearbyCars(
+                        sim.world, ego.vehicle, lambda: list(city.vehicles), s.sound.traffic_hear_m
+                    )
+                )
                 clearer = JunctionClearer(sim.world, town, sim.traffic_manager, t, city.driver)
                 audit = StopAudit(sim.world, town, t)
                 keep.append(
@@ -196,7 +203,7 @@ def run_free_drive(
             *incident,
             *control,
             *event_systems,
-            SoundSystem(Audio(s.sound), state),
+            SoundSystem(Audio(s.sound), state, hearing[0] if hearing else None),
             WorldStepSystem(stepper, ego, state),
         ]
         pacer = FramePacer(s.carla.fixed_delta_s)

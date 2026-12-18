@@ -21,12 +21,14 @@ from ..core.gears import GearBox, drive_command
 from ..core.incidents import Cooldown, HardBrakeDetector, RedLightWatcher, cause, collision_marker
 from ..core.sound_mix import CarSound, mix
 from ..core.telemetry import Telemetry
+from ..core.traffic_mix import voices
 from ..devices.audio import Audio
 from ..devices.controls import InputDevice
 from ..devices.display import Display
 from ..events import registry
 from ..events.base import EventState, ShockEvent
 from ..events.common import Env, road_is_clear
+from ..sim.car_hearing import NearbyCars
 from ..sim.ego import EgoVehicle
 from ..sim.incidents import IncidentSensors
 from ..sim.stepper import PipelinedStepper
@@ -389,9 +391,12 @@ class SoundSystem(BaseSystem):
 
     name = "sound"
 
-    def __init__(self, audio: Audio, state: DriveState) -> None:
+    def __init__(self, audio: Audio, state: DriveState, cars: NearbyCars | None = None) -> None:
         self.audio = audio
         self.state = state
+        self.cars = cars
+        self._since_s = 1e9  # seconds since the nearby cars were looked up
+        self._heard: list[tuple[float, float]] = []
 
     def setup(self, ctx: LoopContext) -> None:
         self.audio.open()
@@ -401,6 +406,13 @@ class SoundSystem(BaseSystem):
         side = s.speed_kmh / 3.6 * math.radians(s.yaw_rate_dps)
         car = CarSound(s.speed_kmh, s.control.throttle, s.control.brake, s.gear, side)
         self.audio.set(*mix(car, self.audio.cfg))
+        cfg = self.audio.cfg
+        if self.cars is not None and cfg.traffic_voices:
+            self._since_s += ctx.dt_s
+            if self._since_s >= cfg.traffic_refresh_s:
+                self._since_s = 0.0
+                self._heard = voices(self.cars.sources(), cfg)
+            self.audio.set_traffic(self._heard)
 
     def teardown(self, ctx: LoopContext) -> None:
         self.audio.close()

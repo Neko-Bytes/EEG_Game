@@ -55,7 +55,7 @@ mirrors:
        screen_px: [0, 626, 294, 156], corner_px: 30}
 
 sound:
-  # Synthesised at start (devices/audio.py), no sound files. Volumes 0-100 (the launcher
+  # Recorded packs (assets/sounds/<pack>/pack.yaml) or synthesised (pack: synth) by devices/audio.py. Volumes 0-100 (the launcher
   # changes them). The engine follows a simulated automatic gearbox (sound only).
   enabled: true
   master_pct: 80
@@ -63,6 +63,11 @@ sound:
   road_pct: 60               # road rumble and wind
   tyres_pct: 70
   ambience_pct: 45
+  traffic_pct: 70            # the other cars (engines and tyres), louder when close
+  pack: synth                # synth | a folder in assets/sounds (recorded loops, pack.yaml)
+  traffic_voices: 6          # nearest cars heard at once
+  traffic_hear_m: 120        # farther cars are silent
+  traffic_refresh_s: 0.1     # how often nearby cars are looked up
   sample_rate_hz: 44100
   engine_layers_rpm: [850, 1600, 2500, 3500, 4600, 5800]
   idle_rpm: 850

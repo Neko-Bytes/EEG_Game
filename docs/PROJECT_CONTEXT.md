@@ -136,3 +136,10 @@ no event type twice in a row, types balanced; plan seeded by participant ID.
 - Implementation plan (living doc): https://claude.ai/artifact/X2tG76Ri8P9xn4Fbsdg6KJ
 - Platform research: https://claude.ai/artifact/Xa8DMiJCnov2UJQy4EMqtT
 - Agentic CARLA docs: https://carla-ue5.readthedocs.io/en/latest/agent_skills/
+
+## Decision 2026-12-18: recorded car and traffic sound
+Synthesised engine sounded bad. Sound now comes from packs (`assets/sounds/<pack>/pack.yaml`,
+see `docs/SOUNDS.md`): recorded interior engine loops resampled per rpm, one city ambience,
+and per-car traffic voices (6 nearest cars, distance + panning). `pack: synth` stays as the
+fallback. Small CC0/CC-BY packs may be committed with credits. Waiting for the owner to
+download the recordings (Freesound needs a login) and judge the sound on the G923.
