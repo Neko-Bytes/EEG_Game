@@ -4,6 +4,20 @@ Newest first. Every work session adds an entry: date, branch/PR, what changed, w
 tested on the work PC and the result, problems left open. Keep entries short and factual so
 anyone (or any AI session) can see what happened and revert a change if needed.
 
+## 2026-12-23 · branch sound-recorded (not merged, stacked on lsl-status)
+- Sound packs built 2026-12-18 (`182e0a6`): recorded engine loops resampled per rpm, ambience, per-car
+  traffic voices with distance and pan, menu sliders and sound set (`docs/SOUNDS.md`).
+- Not tested with recordings: `assets/sounds` is still empty, a person must download them. The last
+  play log used `synth` with the master volume at 0.
+- Play logs today: Town12 ran at 2.6-2.8 fps (`world_step` ~365 ms); the 12:14 Town10HD log ends at
+  FREE_DRIVE_START with no summary. Likely cause: a Python program of the other Windows login
+  (`rptu-meas`, running since 2026-12-22 12:56) uses ~100% of the GPU and 11.5 GB of its memory, seen
+  at 14:00 with CARLA closed. To confirm: drive again once it is stopped.
+- Cloud Claude pushed a traffic rebuild plan and code today (`origin/claude/traffic-rebuild-plan`,
+  `origin/claude/project-thread-emxtc0`). Both start from old `main` (7132b0d), without this stack; the
+  code conflicts in config.py, drive.py and runner.py and never ran against CARLA. Not adopted yet.
+- Open: owner's test of the whole stack, then merge; decision on the traffic rebuild; recordings.
+
 ## 2026-12-18 · branch lsl-status (not merged, stacked on m4a-logging)
 - LSL streams now open at game start; status light in the launcher and the pause menu; test
   sender tool (`939afc5`).
