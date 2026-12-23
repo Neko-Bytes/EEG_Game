@@ -66,3 +66,14 @@ def test_lanes_at_uses_direction() -> None:
     g = junction()
     assert [f[0] for f in g.lanes_at(-30.0, 0.5, 0.0, 2.0, 45.0)] == [1]
     assert g.lanes_at(-30.0, 0.5, 180.0, 2.0, 45.0) == []
+
+
+def test_a_car_standing_across_the_road_touches_every_lane_under_it() -> None:
+    g = junction()
+    across = {t.lane: t for t in g.touched(0.0, -1.75, 90.0, 5.0, reach_m=1.8)}
+    assert {2, 3, 5} <= set(across)
+    assert across[3].along == pytest.approx(1.0) and abs(across[2].along) < 0.01
+    straight = {t.lane for t in g.touched(-30.0, 0.0, 0.0, 5.0, reach_m=1.8)}
+    assert straight == {1}
+    (one,) = g.touched(-30.0, 0.0, 0.0, 5.0, reach_m=1.8)
+    assert one.front_m == pytest.approx(22.5) and one.tail_m == pytest.approx(17.5)

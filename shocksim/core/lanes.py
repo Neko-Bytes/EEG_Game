@@ -20,6 +20,10 @@ from ..config import TrafficModelConfig
 from .idm import IdmParams, acceleration
 from .lane_graph import LaneGraph
 
+STOP_MARGIN = 1.2  # brake this much harder than strictly needed for a stop line...
+STOP_EXTRA_MPS2 = 0.2  # ...plus this, so the last bit of speed goes too
+SAME_WAY = 0.7  # cosine: pointing within about 45 degrees of the lane
+
 
 @dataclass(frozen=True)
 class DriveParams:
@@ -30,6 +34,8 @@ class DriveParams:
     must_stop_brake_mps2: float  # a light turning red is ignored if stopping needs more
     crawl_mps: float  # slower than this counts as standing
     participant_claim_s: float  # the participant this close to a junction goes first
+    participant_claim_m: float  # ...or this near, also when standing
+    participant_patience_s: float  # standing longer than this: traffic may go again
 
 
 @dataclass
@@ -78,6 +84,31 @@ class _Body:
     car_id: int | None
 
 
+def obstacles_from_pose(
+    graph: LaneGraph,
+    x: float,
+    y: float,
+    yaw_deg: float,
+    speed_mps: float,
+    length_m: float,
+    reach_m: float,
+    participant: bool = False,
+) -> list[Obstacle]:
+    """A car we do not drive, listed on every lane its body touches, whichever way it points
+    (turning, changing lanes, on the wrong side). It has the right of way only along lanes it
+    really follows."""
+    return [
+        Obstacle(
+            t.lane,
+            t.front_m,
+            max(0.0, speed_mps * t.along),
+            t.front_m - t.tail_m,
+            participant and t.along > SAME_WAY,
+        )
+        for t in graph.touched(x, y, yaw_deg, length_m, reach_m)
+    ]
+
+
 class LaneNetwork:
     def __init__(
         self, lanes: list[Lane], params: IdmParams, drive: DriveParams, rng: random.Random
@@ -91,6 +122,7 @@ class LaneNetwork:
         self._rngs: dict[int, random.Random] = {}
         self._held: dict[int, set[int]] = {}  # lane -> cars allowed on it (crossed lanes only)
         self._on: dict[int, list[_Body]] = {}
+        self._participant_still_s = 0.0
 
     @classmethod
     def from_graph(
@@ -121,6 +153,8 @@ class LaneNetwork:
             cfg.must_stop_brake_mps2,
             cfg.crawl_mps,
             cfg.participant_claim_s,
+            cfg.participant_claim_m,
+            cfg.participant_patience_s,
         )
         return cls(lanes, follow, drive, rng)
 
@@ -272,7 +306,7 @@ class LaneNetwork:
         if ahead is not None:
             accel = min(accel, self._follow(car, wanted, *ahead))
         if stop_m is not None:
-            accel = min(accel, self._follow(car, wanted, stop_m, 0.0))
+            accel = min(accel, self._stop_at(car, wanted, stop_m))
         return accel
 
     def _speed_for(self, limit_mps: float, dist_m: float) -> float:
@@ -281,6 +315,13 @@ class LaneNetwork:
 
     def _follow(self, car: Car, wanted: float, gap: float | None, lead_mps: float) -> float:
         return acceleration(self.params, car.speed_mps, wanted, gap, lead_mps)
+
+    def _stop_at(self, car: Car, wanted: float, dist_m: float) -> float:
+        """Braking for a stop line. A line does not move, so the IDM's extra caution towards
+        a car in front is not needed: never much harder than what stops the car in time."""
+        to_go = max(dist_m - self.params.min_gap_m / 2, 0.1)
+        needed = car.speed_mps**2 / (2 * to_go)
+        return max(self._follow(car, wanted, dist_m, 0.0), -STOP_MARGIN * needed - STOP_EXTRA_MPS2)
 
     def _can_stop(self, car: Car, dist_m: float) -> bool:
         return car.speed_mps**2 <= 2 * self.drive.must_stop_brake_mps2 * max(dist_m, 0.0)
@@ -291,7 +332,10 @@ class LaneNetwork:
         return not self.lanes[lane_id].conflicts or car.id in self._held.get(lane_id, ())
 
     def _hand_out_junctions(self, dt_s: float) -> None:
+        moving = any(o.participant and o.speed_mps >= self.drive.crawl_mps for o in self.obstacles)
+        self._participant_still_s = 0.0 if moving else self._participant_still_s + dt_s
         claimed = self._participant_claims()
+        self._take_back(claimed)
         asking = []
         for car in self.cars.values():
             ask = self._request(car)
@@ -308,8 +352,9 @@ class LaneNetwork:
             busy = crossing & claimed or any(
                 holder != car_id for i in crossing for holder in self._held.get(i, ())
             )
-            occupied = any(b.car_id is None for i in crossing for b in self._on.get(i, ()))
-            too_late = not self._can_stop(car, dist_m)
+            occupied = self._obstacle_on(crossing)
+            # Cannot stop comfortably any more: go, unless something really stands there.
+            too_late = not self._can_stop(car, dist_m) and not occupied
             if not self._room_after(car, lanes) and not too_late:
                 continue
             if too_late or not (busy or occupied or crossing & patient):
@@ -317,6 +362,38 @@ class LaneNetwork:
                     self._held.setdefault(i, set()).add(car_id)
             elif car.waiting_s > 0:
                 patient |= set(lanes)
+
+    def _obstacle_on(self, lanes: set[int]) -> bool:
+        return any(
+            b.car_id is None and b.tail_m <= self.lanes[i].length_m and b.front_m >= 0
+            for i in lanes
+            for b in self._on.get(i, ())
+        )
+
+    def _take_back(self, claimed: set[int]) -> None:
+        """A reservation ends when its reason does: the light turned red, or the participant
+        is coming, or the car in front lost its own. Lanes the car is already on stay its own."""
+        held_by: dict[int, set[int]] = {}
+        for lane_id, holders in self._held.items():
+            for car_id in holders:
+                held_by.setdefault(car_id, set()).add(lane_id)
+        for car_id, held in held_by.items():
+            car = self.cars[car_id]
+            later = [i for i in car.route if i in held]
+            if not later:
+                continue
+            inside = car.lane in held or bool(held & set(car.trail))
+            before = [car.lane, *car.route[: car.route.index(later[0])]]
+            dist = sum(self.lanes[i].length_m for i in before) - car.s_m
+            red = any(self.lanes[i].closed for i in before)
+            crossing = set().union(*(self.lanes[i].conflicts for i in later))
+            stop = (red or crossing & claimed) and not inside and self._can_stop(car, dist)
+            # The one in front must wait: then so do we, or it could never get its turn.
+            behind = any(self._queued_behind(car, i) for i in before)
+            if stop or behind or self._obstacle_on(crossing):
+                for lane_id in later:
+                    if lane_id not in (car.lane, *car.trail):
+                        self._held[lane_id].discard(car_id)
 
     def _request(self, car: Car) -> tuple[list[int], float] | None:
         """The next crossed lanes this car needs (all of one junction) and the distance to
@@ -436,7 +513,11 @@ class LaneNetwork:
         for o in self.obstacles:
             if not o.participant:
                 continue
-            reach = o.speed_mps * self.drive.participant_claim_s
+            if self._participant_still_s > self.drive.participant_patience_s:
+                continue  # parked, or letting others go
+            reach = max(
+                o.speed_mps * self.drive.participant_claim_s, self.drive.participant_claim_m
+            )
             todo = [(o.lane, self.lanes[o.lane].length_m - o.s_m)]
             while todo:
                 lane_id, to_end = todo.pop()

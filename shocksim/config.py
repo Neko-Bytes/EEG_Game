@@ -296,6 +296,8 @@ class TrafficModelConfig:
     must_stop_brake_mps2: float  # a light turning red is ignored if stopping needs more
     crawl_mps: float  # slower than this counts as standing
     participant_claim_s: float  # the participant this close to a junction goes first
+    participant_claim_m: float  # ...or this near, also when standing
+    participant_patience_s: float  # standing longer than this: traffic may go again
     max_side_accel_mps2: float  # sets the speed in bends
     bend_span_m: float  # bends are measured over this length
     aim_min_m: float  # steering aims at least this far ahead...

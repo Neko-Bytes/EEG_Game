@@ -136,9 +136,11 @@ traffic_model:
   comfort_brake_mps2: 2.0
   lookahead_min_m: 40.0
   slow_down_mps2: 1.2
-  must_stop_brake_mps2: 4.0
+  must_stop_brake_mps2: 3.0
   crawl_mps: 0.5
   participant_claim_s: 4.0
+  participant_claim_m: 10.0
+  participant_patience_s: 5.0
   max_side_accel_mps2: 2.0
   bend_span_m: 6.0
   # Steering and pedals of full-physics cars; to be tuned in CARLA

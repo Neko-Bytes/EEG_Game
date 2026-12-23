@@ -140,7 +140,7 @@ Owner chose this rebuild and this branch. The other branch is merged in here. Bu
 | Driver model | `core/lanes.py`, `core/idm.py` | Sees the participant and event actors (`Obstacle`), bends, limits, red lights, tails of turning cars; junction reservations; own random stream per car. |
 | Steering and pedals | `core/car_control.py` | Tested on a simple bicycle model; pedal gains need tuning in CARLA. |
 | Settings | `traffic_model:` in `config/session.yaml` | Not used by the game yet. |
-| Offline stress test | `tools/lane_sim.py` | 80 cars, 8 x 5 min on CARLA's sample map TownBig (not one of our maps, no lights): 0 overlaps, 0 jams, no braking over 4 m/s2, longest wait 33 s, under 1 ms per step. |
+| Offline stress test | `tools/lane_sim.py` | CARLA's sample map TownBig (not one of our maps), 80 cars. Final rules, 6 x 170 s with a participant who never yields at junctions (5 of them with made-up traffic lights): no overlaps, no contact with the participant, no lasting jam (longest wait 83 s, at lights), 47 single car-frames of braking over 4 m/s2 in total, about 1 ms per step. |
 | CARLA test | `tools/traffic_spike.py` | Repaired: checks if freeze() stops all lights, and what 10/20/30 self-steered real cars cost. Saves the road map to `logs/maps/`. |
 
 Corrections to the text above:
@@ -149,6 +149,13 @@ Corrections to the text above:
 - Sections 3 and 4 describe `main` at 7132b0d. Branches m2-* .. sound-recorded have later traffic
   fixes (hidden spawning, box rule, Town10HD at 30+ cars). This branch does not contain them;
   config.py, drive.py and runner.py will conflict when the two lines are joined.
+
+**Pass limit for the CARLA test, set before measuring:** 20 self-steered real cars may add at most
+10 ms to the median world step compared with 0 cars (same map). If not, use fewer real cars or
+shrink the near circle. The test has no driver camera, so a normal drive must confirm the fps.
+
+Still open: the rare hard braking above; `CarController` has only been tested alone, not together
+with `LaneNetwork` (`driven=True` cars) on a real map.
 
 Known limits of the driver model: no lane changes; unprotected left turns are first come, first
 served; cars that start too close to a junction to stop are let through (never spawn there).

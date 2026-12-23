@@ -8,7 +8,9 @@ anyone (or any AI session) can see what happened and revert a change if needed.
 - Owner's decision: build our own traffic as in `docs/TRAFFIC_REBUILD.md`, on this branch.
 - Merged claude/project-thread-emxtc0; built the lane map, driver model, junction rule, steering
   and pedals, config section `traffic_model`; repaired the CARLA test script; lights off by default.
-- Tested offline only: 180 tests; 80 cars for 8 x 5 min without overlaps, jams or hard braking.
+- Tested offline only: 192 tests; 80 cars, 6 x 170 s with a participant (5 with traffic lights): no
+  overlaps, no contact with the participant, no lasting jams, rare hard braking (47 car-frames).
+  Earlier 8 x 5 min runs had neither lights nor participant and hid two reservation bugs, now fixed.
   Not run in CARLA: another Windows login's program was using the whole graphics card.
 - Mistake, corrected: `config/player.yaml` (menu choices) was committed once; now ignored.
 - Next: run `Traffic Spike.bat` when the card is free, then tune the steering of real cars, then

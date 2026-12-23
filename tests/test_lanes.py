@@ -1,5 +1,7 @@
 import random
 
+import pytest
+
 from shocksim.core.idm import IdmParams, acceleration
 from shocksim.core.lanes import Car, DriveParams, Lane, LaneNetwork, Obstacle
 
@@ -10,6 +12,8 @@ D = DriveParams(
     must_stop_brake_mps2=4.0,
     crawl_mps=0.5,
     participant_claim_s=4.0,
+    participant_claim_m=10.0,
+    participant_patience_s=5.0,
 )
 DT = 1 / 30
 
@@ -191,19 +195,50 @@ def test_a_waiting_car_is_not_starved_by_a_stream() -> None:
     assert 1 not in n.cars or n.cars[1].lane != 1
 
 
-def test_cars_wait_for_the_participant_at_a_junction() -> None:
+def participant_at(s: float, speed: float) -> list[Obstacle]:
+    """The participant s metres along the street 11 -> 12 -> 13 of crossing()."""
+    lane, at = (11, s) if s <= 100 else (12, s - 100) if s <= 115 else (13, s - 115)
+    spots = [Obstacle(lane, at, speed, 4.9, participant=True)]
+    if lane == 13 and at < 4.9:  # its tail is still in the junction
+        spots.append(Obstacle(12, 15.0 + at, speed, 4.9))
+    return spots
+
+
+@pytest.mark.parametrize("start_s", [20.0, 40.0, 50.0, 60.0, 70.0, 80.0])
+def test_cars_never_cross_in_front_of_the_participant(start_s: float) -> None:
     n = net(crossing())
-    n.add(Car(1, 1, 60.0, 10.0, 4.5))
-    s = 60.0
-    for _ in range(int(8 / DT)):
-        s += 8.0 * DT  # reaches the junction after 5 s, about when the car would
-        lane, at = (11, s) if s <= 100 else (12, s - 100) if s <= 115 else (13, s - 115)
-        n.obstacles = [Obstacle(lane, at, 8.0, 4.9, participant=True)]
+    n.add(Car(1, 1, 40.0, 10.0, 4.5))
+    s = start_s
+    for _ in range(int(14 / DT)):
+        s += 9.0 * DT
+        n.obstacles = participant_at(s, 9.0)
         n.step(DT)
-        if lane == 12:
-            assert not covers(n, 2)
+        if 100.0 < s < 120.0:
+            assert not covers(n, 2), f"participant at {s:.0f} m"
     run(n, 10)
-    assert covers(n, 1) == set()
+    assert n.cars[1].lane == 3
+
+
+def test_a_participant_pulling_away_goes_first_but_a_parked_one_does_not_block() -> None:
+    n = net(crossing())
+    n.add(Car(1, 1, 80.0, 6.0, 4.5))
+    n.obstacles = participant_at(97.0, 0.0)
+    run(n, 2)
+    assert n.cars[1].lane == 1 and 12 in n._participant_claims()
+    run(n, 20)
+    assert n.cars[1].lane == 3
+
+
+def test_a_car_stopped_by_red_gives_its_reservation_back() -> None:
+    n = net(crossing())
+    n.add(Car(1, 1, 50.0, 12.0, 4.5))
+    run(n, 0.5)
+    assert 1 in n._held[2]
+    n.lanes[1].closed = True
+    n.add(Car(2, 11, 40.0, 12.0, 4.5))
+    run(n, 15)
+    assert n.cars[1].lane == 1
+    assert n.cars[2].lane == 13
 
 
 def test_car_does_not_block_the_junction_when_the_exit_is_full() -> None:
@@ -308,3 +343,28 @@ def test_no_reservation_while_the_car_ahead_still_waits_on_a_tiny_link() -> None
     n.add(Car(2, 1, 93.0, 0.0, 4.5, route=[4, 3]))
     run(n, 5)
     assert 2 not in n._held.get(4, set())
+
+
+@pytest.mark.parametrize("speed", [8.0, 14.0, 20.0])
+def test_stopping_at_a_late_red_brakes_no_harder_than_needed(speed: float) -> None:
+    lane = Lane(1, 400.0, speed, successors=[2])
+    n = net([lane, Lane(2, 100.0, speed)])
+    just_enough_m = speed**2 / (2 * D.must_stop_brake_mps2) + 1.0
+    n.add(Car(1, 1, 400.0 - just_enough_m, speed, 4.5))
+    lane.closed = True
+    assert hardest_brake(n, 1, 20) > -1.6 * D.must_stop_brake_mps2
+    assert n.cars[1].lane == 1 and n.cars[1].speed_mps < 0.1
+    assert 0.0 <= 400.0 - n.cars[1].s_m < 4.0
+
+
+def test_followers_give_up_their_reservation_when_the_first_car_loses_its_own() -> None:
+    n = net(crossing())
+    n.add(Car(1, 1, 70.0, 6.0, 4.5))
+    n.add(Car(2, 1, 58.0, 6.0, 4.5))
+    run(n, 0.5)
+    assert {1, 2} <= n._held[2]
+    n._held[2].discard(1)
+    n._held[12] = {99}  # someone crossing keeps car 1 waiting
+    n.add(Car(99, 12, 10.0, 0.0, 4.5, driven=True))
+    n.step(DT)
+    assert n._held[2] == set()

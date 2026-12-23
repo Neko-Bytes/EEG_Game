@@ -79,6 +79,16 @@ class Path:
         return out
 
 
+@dataclass(frozen=True)
+class Touch:
+    """A car body lying on a lane."""
+
+    lane: int
+    tail_m: float
+    front_m: float
+    along: float  # cosine between the car and the lane: 1 = same way, 0 = across, -1 = against
+
+
 @dataclass
 class RoadLane:
     id: int
@@ -110,19 +120,42 @@ class LaneGraph:
     ) -> list[tuple[int, float, float]]:
         """(lane, s, sideways) of every lane under this place and direction, nearest first.
         Several inside a junction, where lanes lie on top of each other."""
-        cx, cy = self._cell(x, y)
-        near: set[int] = set()
-        for i in (-1, 0, 1):
-            for j in (-1, 0, 1):
-                near |= self._cells.get((cx + i, cy + j), set())
         found = []
-        for lane_id in near:
+        for lane_id in self._near(x, y):
             path = self.lanes[lane_id].path
             s, side = path.project(x, y)
             turned = angle_diff_deg(path.pose(s).yaw_deg, yaw_deg)
             if abs(side) <= max_side_m and turned <= max_angle_deg:
                 found.append((lane_id, s, side))
         return sorted(found, key=lambda f: (abs(f[2]), f[0]))
+
+    def _near(self, x: float, y: float) -> set[int]:
+        cx, cy = self._cell(x, y)
+        near: set[int] = set()
+        for i in (-1, 0, 1):
+            for j in (-1, 0, 1):
+                near |= self._cells.get((cx + i, cy + j), set())
+        return near
+
+    def touched(
+        self, x: float, y: float, yaw_deg: float, length_m: float, reach_m: float
+    ) -> list[Touch]:
+        """Every lane under a car body with its middle at (x, y). reach_m: the lane's centre
+        line is closer than this to the car's own centre line."""
+        yaw = math.radians(yaw_deg)
+        n = max(2, math.ceil(length_m))
+        spine = [
+            (x + d * math.cos(yaw), y + d * math.sin(yaw))
+            for d in (length_m * (i / n - 0.5) for i in range(n + 1))
+        ]
+        out = []
+        for lane_id in sorted(self._near(x, y)):
+            path = self.lanes[lane_id].path
+            on = [s for s, side in (path.project(*p) for p in spine) if abs(side) <= reach_m]
+            if on:
+                turned = math.radians(angle_diff_deg(path.pose(max(on)).yaw_deg, yaw_deg))
+                out.append(Touch(lane_id, min(on), max(on), math.cos(turned)))
+        return out
 
     def find_conflicts(self, width_m: float, sample_m: float = 1.0) -> None:
         """Fill in conflicts (crossing or merging in a junction) and split_clear_m (lanes that
