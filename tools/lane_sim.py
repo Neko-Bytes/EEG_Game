@@ -18,9 +18,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from shocksim.core.idm import IdmParams  # noqa: E402
+from shocksim.config import load_config  # noqa: E402
 from shocksim.core.lane_graph import LaneGraph  # noqa: E402
-from shocksim.core.lanes import Car, DriveParams, LaneNetwork  # noqa: E402
+from shocksim.core.lanes import Car, LaneNetwork  # noqa: E402
 from shocksim.sim.lane_map import build_lane_graph  # noqa: E402
 
 DT_S = 1 / 30
@@ -41,19 +41,11 @@ def main() -> int:
     import carla
 
     t0 = time.perf_counter()
-    graph = build_lane_graph(
-        carla.Map("offline", args.xodr.read_text(encoding="utf-8")), 13.9, 2.0, 2.5
-    )
+    cfg = load_config().session.traffic_model
+    graph = build_lane_graph(carla.Map("offline", args.xodr.read_text(encoding="utf-8")), cfg)
     print(f"map ready in {time.perf_counter() - t0:.1f} s")
     rng = random.Random(args.seed)
-    net = LaneNetwork.from_graph(
-        graph,
-        IdmParams(2.0, 1.4, 1.5, 2.0),
-        DriveParams(40.0, 1.2, 4.0, 0.5, 4.0),
-        rng,
-        max_side_accel_mps2=2.0,
-        bend_span_m=6.0,
-    )
+    net = LaneNetwork.from_graph(graph, cfg, rng)
     lanes = [ln for ln in graph.lanes.values() if ln.junction is None and ln.path.length_m > 40]
     hub = rng.choice(lanes).path.pose(0)
     near = [

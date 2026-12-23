@@ -11,20 +11,8 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from ..config import TrafficModelConfig
 from .lane_graph import Path, Pose
-
-
-@dataclass(frozen=True)
-class ControlParams:
-    """config: traffic_model"""
-
-    aim_min_m: float
-    aim_time_s: float  # aim this many seconds ahead
-    throttle_per_mps2: float
-    brake_per_mps2: float
-    speed_gain_per_s: float  # corrects the error between wanted and real speed
-    max_steer_change_per_s: float  # of full lock, so wheels never snap
-    hold_brake: float  # brake pedal while standing
 
 
 @dataclass(frozen=True)
@@ -44,7 +32,9 @@ def aim_point(paths: Sequence[Path], s_m: float) -> Pose:
 
 
 class CarController:
-    def __init__(self, params: ControlParams, wheelbase_m: float, max_steer_deg: float) -> None:
+    def __init__(
+        self, params: TrafficModelConfig, wheelbase_m: float, max_steer_deg: float
+    ) -> None:
         self._p = params
         self._wheelbase_m = wheelbase_m
         self._max_steer_rad = math.radians(max_steer_deg)

@@ -1,17 +1,10 @@
 import math
 
-from shocksim.core.car_control import CarController, ControlParams
+from shocksim.config import load_config
+from shocksim.core.car_control import CarController
 from shocksim.core.lane_graph import Path, Pose
 
-P = ControlParams(
-    aim_min_m=4.0,
-    aim_time_s=0.6,
-    throttle_per_mps2=0.25,
-    brake_per_mps2=0.12,
-    speed_gain_per_s=1.0,
-    max_steer_change_per_s=2.0,
-    hold_brake=0.4,
-)
+P = load_config().session.traffic_model
 DT = 1 / 30
 WHEELBASE_M = 2.9
 LOCK_DEG = 36.0

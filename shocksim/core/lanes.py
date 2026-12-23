@@ -16,6 +16,7 @@ import random
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from ..config import TrafficModelConfig
 from .idm import IdmParams, acceleration
 from .lane_graph import LaneGraph
 
@@ -93,13 +94,7 @@ class LaneNetwork:
 
     @classmethod
     def from_graph(
-        cls,
-        graph: LaneGraph,
-        params: IdmParams,
-        drive: DriveParams,
-        rng: random.Random,
-        max_side_accel_mps2: float,
-        bend_span_m: float,
+        cls, graph: LaneGraph, cfg: TrafficModelConfig, rng: random.Random
     ) -> LaneNetwork:
         lanes = [
             Lane(
@@ -111,13 +106,23 @@ class LaneNetwork:
                 split_clear_m=dict(r.split_clear_m),
                 slow_points=[
                     p
-                    for p in r.path.curve_speeds(max_side_accel_mps2, bend_span_m)
+                    for p in r.path.curve_speeds(cfg.max_side_accel_mps2, cfg.bend_span_m)
                     if p[1] < r.speed_limit_mps
                 ],
             )
             for r in graph.lanes.values()
         ]
-        return cls(lanes, params, drive, rng)
+        follow = IdmParams(
+            cfg.min_gap_m, cfg.time_gap_s, cfg.max_accel_mps2, cfg.comfort_brake_mps2
+        )
+        drive = DriveParams(
+            cfg.lookahead_min_m,
+            cfg.slow_down_mps2,
+            cfg.must_stop_brake_mps2,
+            cfg.crawl_mps,
+            cfg.participant_claim_s,
+        )
+        return cls(lanes, follow, drive, rng)
 
     # --- cars in and out -------------------------------------------------------------
 

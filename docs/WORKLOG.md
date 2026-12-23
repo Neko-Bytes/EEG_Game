@@ -4,6 +4,16 @@ Newest first. Every work session adds an entry: date, branch/PR, what changed, w
 tested on the work PC and the result, problems left open. Keep entries short and factual so
 anyone (or any AI session) can see what happened and revert a change if needed.
 
+## 2026-12-23 · branch claude/traffic-rebuild-plan (not merged)
+- Owner's decision: build our own traffic as in `docs/TRAFFIC_REBUILD.md`, on this branch.
+- Merged claude/project-thread-emxtc0; built the lane map, driver model, junction rule, steering
+  and pedals, config section `traffic_model`; repaired the CARLA test script; lights off by default.
+- Tested offline only: 180 tests; 80 cars for 8 x 5 min without overlaps, jams or hard braking.
+  Not run in CARLA: another Windows login's program was using the whole graphics card.
+- Mistake, corrected: `config/player.yaml` (menu choices) was committed once; now ignored.
+- Next: run `Traffic Spike.bat` when the card is free, then tune the steering of real cars, then
+  spawning. Branch starts from old `main`, without the m2-* .. sound-recorded work.
+
 ## 2026-12-11 · branch m2a-traffic (merged to main)
 - Big map: Town12 at High + DLSS 67% (camera `enable_dlss`), 10 cars, 2 bikes, 20 people,
   ClearNoon weather. `tools/bench_drive.py` (autopilot): 98.4-99.4% of frames at 29+ fps.

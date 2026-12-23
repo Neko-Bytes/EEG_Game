@@ -37,6 +37,11 @@ same PR, so no session has to rediscover it. Facts only, with the date measured.
 - Brakes (lincoln.mkz, 60->0 km/h, full brake): 1500 Nm 12.8 m (1.08 g), 2500 Nm 8.2 m
   (1.64 g), 4000 Nm 7.1 m (1.82 g). Above ~1.2 g feels unrealistic; tune the pedal curve.
 - Ambulance, fire truck and police car blueprints are excluded from traffic (kept for events).
+- `carla.Map(name, xodr_text)` works without a server (topology, waypoints, projection), so road
+  code can be tested offline (2026-12-23).
+- `Waypoint.next_until_lane_end(d)` raises "distance > 0.0" when a step lands exactly on the
+  lane's end; walk with `next(d)` instead (`sim/lane_map.py`).
+- API docs: `TrafficLight.freeze()` stops ALL lights in the scene (not yet checked by us).
 
 ## Timing and threading (most bugs will be here)
 - Synchronous mode, `fixed_delta_s` = 1/30 s; the Traffic Manager must also be in sync mode.

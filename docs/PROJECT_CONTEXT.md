@@ -66,6 +66,9 @@ when a decision changes, update this file in the same branch.
 - **Traffic types** (2026-12-07): cars/vans/trucks/buses/motorbikes, cyclists, pedestrians,
   seeded; ambulance, fire truck and police car kept for events.
 
+- **Own traffic instead of CARLA's Traffic Manager** (2026-12-23, owner): design, status and build
+  order in `docs/TRAFFIC_REBUILD.md`. The old traffic stays until the owner approves the new one.
+
 ## Planned events (no custom animation needed)
 lead_brake, ped_dash (walker runs out from behind a parked vehicle), cyclist_swerve, red_light
 (car runs a red light), cut_in, oncoming_drift, ambulance (siren played by our audio, CARLA has

@@ -1,10 +1,10 @@
 @echo off
-rem Double-click: runs the three traffic checks (lights, collision, moving 80 cars) and the
+rem Double-click: runs the four traffic checks (lights, collision, 80 light cars, 30 real cars) and the
 rem hybrid-physics comparison, then shows where the report is. Takes about 5 minutes.
 cd /d "%~dp0"
 echo Starting CARLA...
 ".venv\Scripts\python.exe" tools\start_carla.py || goto failed
-echo Running the three checks...
+echo Running the four checks...
 ".venv\Scripts\python.exe" tools\traffic_spike.py || goto failed
 echo.
 echo Next: 40 s autopilot drive with hybrid physics ON (the current setting). Watch the tyres.

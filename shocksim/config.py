@@ -7,7 +7,7 @@ a bad value stops the program at start with the file and key in the message.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, Literal
 
@@ -281,6 +281,42 @@ class RecordingConfig:
 
 
 @dataclass(frozen=True)
+class TrafficModelConfig:
+    """Our own traffic (core/lanes.py, core/car_control.py), not CARLA's Traffic Manager."""
+
+    default_speed_limit_mps: float  # roads that state no limit
+    lane_point_every_m: float  # how finely lane centre lines are read from the map
+    conflict_width_m: float  # junction lanes closer than this cannot be used at once
+    min_gap_m: float  # to the car in front when standing
+    time_gap_s: float  # to the car in front when driving
+    max_accel_mps2: float
+    comfort_brake_mps2: float
+    lookahead_min_m: float  # cars always look and plan at least this far
+    slow_down_mps2: float  # gentle braking before bends and lower limits
+    must_stop_brake_mps2: float  # a light turning red is ignored if stopping needs more
+    crawl_mps: float  # slower than this counts as standing
+    participant_claim_s: float  # the participant this close to a junction goes first
+    max_side_accel_mps2: float  # sets the speed in bends
+    bend_span_m: float  # bends are measured over this length
+    aim_min_m: float  # steering aims at least this far ahead...
+    aim_time_s: float  # ...plus this many seconds of driving
+    throttle_per_mps2: float
+    brake_per_mps2: float
+    speed_gain_per_s: float  # corrects the error between wanted and real speed
+    max_steer_change_per_s: float  # share of full lock per second
+    hold_brake: float  # brake pedal while standing (0-1)
+
+    def validate(self) -> None:
+        for f in fields(self):
+            require(getattr(self, f.name) > 0, f"{f.name}: must be > 0")
+        require(self.hold_brake <= 1, "hold_brake: must be at most 1")
+        require(
+            self.must_stop_brake_mps2 > self.comfort_brake_mps2,
+            "must_stop_brake_mps2: must be above comfort_brake_mps2",
+        )
+
+
+@dataclass(frozen=True)
 class SessionConfig:
     carla: CarlaConfig
     display: DisplayConfig
@@ -288,6 +324,7 @@ class SessionConfig:
     ego: EgoConfig
     traffic: TrafficConfig
     signals: SignalConfig
+    traffic_model: TrafficModelConfig
     session: PhasesConfig
     schedule: ScheduleConfig
     recording: RecordingConfig

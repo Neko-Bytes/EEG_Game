@@ -129,6 +129,30 @@ I did not touch `traffic.py` (old system), `ROADMAP.md` or `PROJECT_CONTEXT.md`.
 Claude Code should merge or cherry-pick this branch as one milestone part after the spike, per
 the repo's own rules (no PR, `--no-ff` merge after owner test).
 
+## 5b. Status on the work PC (2026-12-23, Claude Code)
+
+Owner chose this rebuild and this branch. The other branch is merged in here. Built and tested
+**offline only** (the graphics card was in use by another login); nothing has run in CARLA yet.
+
+| Piece | Files | State |
+|---|---|---|
+| Lane shapes | `core/lane_graph.py`, `sim/lane_map.py` | Polylines, bends, crossing lanes, lanes that split; built from a `carla.Map` in 0.9 s for 1885 lanes. Works without a server from an `.xodr` file. |
+| Driver model | `core/lanes.py`, `core/idm.py` | Sees the participant and event actors (`Obstacle`), bends, limits, red lights, tails of turning cars; junction reservations; own random stream per car. |
+| Steering and pedals | `core/car_control.py` | Tested on a simple bicycle model; pedal gains need tuning in CARLA. |
+| Settings | `traffic_model:` in `config/session.yaml` | Not used by the game yet. |
+| Offline stress test | `tools/lane_sim.py` | 80 cars, 8 x 5 min on CARLA's sample map TownBig (not one of our maps, no lights): 0 overlaps, 0 jams, no braking over 4 m/s2, longest wait 33 s, under 1 ms per step. |
+| CARLA test | `tools/traffic_spike.py` | Repaired: checks if freeze() stops all lights, and what 10/20/30 self-steered real cars cost. Saves the road map to `logs/maps/`. |
+
+Corrections to the text above:
+- CARLA's API docs say `TrafficLight.freeze()` stops **all** lights in the scene. `sim/signals.py`
+  relies on it freezing one, so `signals.enabled` is false until the test decides.
+- Sections 3 and 4 describe `main` at 7132b0d. Branches m2-* .. sound-recorded have later traffic
+  fixes (hidden spawning, box rule, Town10HD at 30+ cars). This branch does not contain them;
+  config.py, drive.py and runner.py will conflict when the two lines are joined.
+
+Known limits of the driver model: no lane changes; unprotected left turns are first come, first
+served; cars that start too close to a junction to stop are let through (never spawn there).
+
 ## 6. Build order and "Done when"
 
 0. **Spike (PC, owner double-clicks `Traffic Spike.bat`, answers one question: do the tyres

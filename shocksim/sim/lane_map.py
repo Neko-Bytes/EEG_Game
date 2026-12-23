@@ -11,6 +11,7 @@ import math
 import xml.etree.ElementTree as ET
 from typing import Any
 
+from ..config import TrafficModelConfig
 from ..core.lane_graph import LaneGraph, Path, RoadLane
 
 log = logging.getLogger(__name__)
@@ -34,9 +35,7 @@ def road_speed_limits(xodr: str) -> dict[int, float]:
     return out
 
 
-def build_lane_graph(
-    carla_map: Any, default_limit_mps: float, point_every_m: float, conflict_width_m: float
-) -> LaneGraph:
+def build_lane_graph(carla_map: Any, cfg: TrafficModelConfig) -> LaneGraph:
     limits = road_speed_limits(carla_map.to_opendrive())
     starts: dict[tuple[int, int, int], Any] = {}
     nexts: dict[tuple[int, int, int], dict[tuple[int, int, int], Any]] = {}
@@ -50,12 +49,12 @@ def build_lane_graph(
     lanes, gaps = [], 0
     skipped: dict[int, list[int]] = {}  # lanes without length -> what follows them
     for k, wp in starts.items():
-        way = _walk(wp, point_every_m)
+        way = _walk(wp, cfg.lane_point_every_m)
         points = [_xyz(w) for w in way]
         after = list(nexts.get(k, {}).values())
         if after:  # close the gap to where the next lane starts
             points.append(_xyz(after[0]))
-            gaps += math.dist(points[-1], points[-2]) > 3 * point_every_m
+            gaps += math.dist(points[-1], points[-2]) > 3 * cfg.lane_point_every_m
         try:
             path = Path(points)
         except ValueError:
@@ -65,7 +64,7 @@ def build_lane_graph(
             RoadLane(
                 ids[k],
                 path,
-                limits.get(wp.road_id, default_limit_mps),
+                limits.get(wp.road_id, cfg.default_speed_limit_mps),
                 sorted(ids[n] for n in nexts.get(k, {})),
                 junction=wp.junction_id if wp.is_junction else None,
             )
@@ -75,7 +74,7 @@ def build_lane_graph(
     for ln in lanes:
         ln.successors = sorted(_bridge(ln.successors, skipped))
     graph = LaneGraph(lanes)
-    graph.find_conflicts(conflict_width_m)
+    graph.find_conflicts(cfg.conflict_width_m)
     log.info(
         "lane map: %d lanes, %.1f km, %d in junctions, %d dead ends, %d without length (bridged)",
         len(lanes),
