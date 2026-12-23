@@ -16,12 +16,14 @@ from ..devices.controls import make_input_device
 from ..devices.display import Display
 from ..sim.connection import carla_session
 from ..sim.ego import EgoVehicle
+from ..sim.signals import SignalManager
 from ..sim.stepper import PIPELINE_DELAY_FRAMES, PipelinedStepper
 from ..sim.traffic import CityTraffic, TrafficBubble, road_spawn_points
 from .drive import (
     DisplaySystem,
     FrameStatsSystem,
     InputSystem,
+    SignalSystem,
     TrafficBubbleSystem,
     VehicleControlSystem,
     WorldStepSystem,
@@ -72,6 +74,13 @@ def run_free_drive(
                         keeper, ego, s.traffic.recycle_every_s, s.traffic.nav_sample_every_s
                     )
                 ]
+        lights: list[BaseSystem] = []
+        if s.signals.enabled:
+            lights = [
+                SignalSystem(
+                    SignalManager(sim.world, s.signals), ego, state, s.signals.step_every_s
+                )
+            ]
         stepper = PipelinedStepper(sim.tick)
         if autopilot:
             ego.set_autopilot(sim.traffic_manager)
@@ -89,6 +98,7 @@ def run_free_drive(
             InputSystem(make_input_device(controls), state),
             WorldWaitSystem(stepper, ego, state),
             *bubble,
+            *lights,
             *control,
             WorldStepSystem(stepper, ego, state),
         ]

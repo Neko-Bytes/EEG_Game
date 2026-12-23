@@ -15,6 +15,7 @@ import time
 from ..devices.controls import InputDevice
 from ..devices.display import Display
 from ..sim.ego import EgoVehicle
+from ..sim.signals import SignalManager
 from ..sim.stepper import PipelinedStepper
 from ..sim.traffic import TrafficBubble, driver_view
 from .state import DriveState, PhotodiodeSink
@@ -101,6 +102,35 @@ class TrafficBubbleSystem(BaseSystem):
             b.people_walking,
             b.people_stuck,
         )
+
+
+class SignalSystem(BaseSystem):
+    """Makes the lights ahead of the driver mostly green (sim/signals.py). Runs between
+    world wait and world step, a few times per second."""
+
+    name = "signals"
+
+    def __init__(self, manager: SignalManager, ego: EgoVehicle, state: DriveState, every_s: float):
+        self.manager = manager
+        self.ego = ego
+        self.state = state
+        self.every_s = every_s
+        self._next_s = 0.0
+
+    def tick(self, ctx: LoopContext) -> None:
+        now = ctx.clock.sim_time_s
+        if now < self._next_s:
+            return
+        self._next_s = now + self.every_s
+        self.manager.step(driver_view(self.ego.vehicle), self.state.speed_kmh / 3.6, now)
+
+    def teardown(self, ctx: LoopContext) -> None:
+        m = self.manager
+        log.info("signals: driver met %d green and %d red lights", m.green_met, m.red_met)
+        try:
+            m.release_all()
+        except Exception:
+            pass  # the server may already be gone
 
 
 class WorldWaitSystem(BaseSystem):
