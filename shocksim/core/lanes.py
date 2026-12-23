@@ -1,20 +1,34 @@
-"""A small lane network and the cars driving on it (no CARLA).
+"""Cars driving on a lane network (no CARLA).
 
-Lanes are straight-line pieces with a length, a speed limit and successor lanes; cars have a
-position along their lane and a speed, and follow the IDM. A lane can be closed at its end
-(a red light), which acts like a stopped car at the stop line. sim/ turns lane positions
-into CARLA transforms; this module only knows distances.
+Every car has a place along its lane, a speed and a planned route, and follows the IDM. It
+reacts to whatever is ahead on its route: other cars, the participant's car, red lights,
+bends, lower speed limits and junctions. sim/ turns lane places into CARLA transforms.
+
+Junction rule: before a car enters a lane that others cross, it must hold that lane. First
+come, first served; a car gets it only if no crossing lane is in use and there is room to
+leave the junction again. The participant always goes first.
 """
 
 from __future__ import annotations
 
+import math
 import random
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .idm import IdmParams, acceleration
+from .lane_graph import LaneGraph
 
-LOOKAHEAD_LANES = 2  # how many lanes ahead a car looks for a leader or a closed end
+
+@dataclass(frozen=True)
+class DriveParams:
+    """How cars read the road ahead (config: traffic_model)."""
+
+    lookahead_min_m: float  # cars always look and plan at least this far
+    slow_down_mps2: float  # gentle braking before bends and lower limits
+    must_stop_brake_mps2: float  # a light turning red is ignored if stopping needs more
+    crawl_mps: float  # slower than this counts as standing
+    participant_claim_s: float  # the participant this close to a junction goes first
 
 
 @dataclass
@@ -24,6 +38,9 @@ class Lane:
     speed_limit_mps: float
     successors: list[int] = field(default_factory=list)
     closed: bool = False  # red light at the end of this lane
+    conflicts: set[int] = field(default_factory=set)
+    split_clear_m: dict[int, float] = field(default_factory=dict)
+    slow_points: list[tuple[float, float]] = field(default_factory=list)  # (s, max speed)
 
 
 @dataclass
@@ -34,87 +51,364 @@ class Car:
     speed_mps: float
     length_m: float
     route: list[int] = field(default_factory=list)  # lanes chosen to follow, next first
+    driven: bool = False  # True: a real car in CARLA; place() moves it, step() only advises
+    accel_mps2: float = 0.0  # what the driver model wants now
+    trail: list[int] = field(default_factory=list)  # lanes just left, latest first
+    waiting_s: float = 0.0  # time spent waiting to enter a junction
+
+
+@dataclass(frozen=True)
+class Obstacle:
+    """Something the model does not drive: the participant, an event car, a person on the road.
+    List it once for every lane it is on."""
+
+    lane: int
+    s_m: float  # its front
+    speed_mps: float
+    length_m: float
+    participant: bool = False
+
+
+@dataclass(frozen=True)
+class _Body:
+    front_m: float
+    tail_m: float
+    speed_mps: float
+    car_id: int | None
 
 
 class LaneNetwork:
-    def __init__(self, lanes: list[Lane], params: IdmParams, rng: random.Random) -> None:
+    def __init__(
+        self, lanes: list[Lane], params: IdmParams, drive: DriveParams, rng: random.Random
+    ) -> None:
         self.lanes = {ln.id: ln for ln in lanes}
         self.params = params
-        self.rng = rng
+        self.drive = drive
         self.cars: dict[int, Car] = {}
+        self.obstacles: list[Obstacle] = []
+        self._seed = rng.getrandbits(32)
+        self._rngs: dict[int, random.Random] = {}
+        self._held: dict[int, set[int]] = {}  # lane -> cars allowed on it (crossed lanes only)
+        self._on: dict[int, list[_Body]] = {}
+
+    @classmethod
+    def from_graph(
+        cls,
+        graph: LaneGraph,
+        params: IdmParams,
+        drive: DriveParams,
+        rng: random.Random,
+        max_side_accel_mps2: float,
+        bend_span_m: float,
+    ) -> LaneNetwork:
+        lanes = [
+            Lane(
+                r.id,
+                r.path.length_m,
+                r.speed_limit_mps,
+                list(r.successors),
+                conflicts=set(r.conflicts),
+                split_clear_m=dict(r.split_clear_m),
+                slow_points=[
+                    p
+                    for p in r.path.curve_speeds(max_side_accel_mps2, bend_span_m)
+                    if p[1] < r.speed_limit_mps
+                ],
+            )
+            for r in graph.lanes.values()
+        ]
+        return cls(lanes, params, drive, rng)
+
+    # --- cars in and out -------------------------------------------------------------
 
     def add(self, car: Car) -> None:
+        # A random stream per car: what one car does never changes another car's choices.
+        self._rngs[car.id] = random.Random(f"{self._seed}-{car.id}")
         self.cars[car.id] = car
+        if self.lanes[car.lane].conflicts:
+            self._held.setdefault(car.lane, set()).add(car.id)
 
     def remove(self, car_id: int) -> None:
         self.cars.pop(car_id, None)
+        self._rngs.pop(car_id, None)
+        for holders in self._held.values():
+            holders.discard(car_id)
 
-    def _next_lane(self, car: Car, lane_id: int) -> int | None:
-        """The lane after lane_id for this car: its chosen route, else a random successor
-        (chosen once and remembered, so what the car looks at is where it goes)."""
-        if lane_id == car.lane and car.route:
-            return car.route[0]
-        succ = self.lanes[lane_id].successors
-        if not succ:
-            return None
-        if lane_id == car.lane:
-            car.route.append(self.rng.choice(succ))
-            return car.route[0]
-        return succ[0]
+    def place(self, car_id: int, s_m: float, speed_mps: float) -> bool:
+        """Tell the model where a driven car really is (s may run past its lane's end).
+        False = it reached the end of the road and was removed."""
+        car = self.cars[car_id]
+        car.s_m, car.speed_mps = s_m, speed_mps
+        return self._cross_lane_ends(car)
 
-    def _by_lane(self) -> dict[int, list[Car]]:
-        out: dict[int, list[Car]] = {}
-        for c in self.cars.values():
-            out.setdefault(c.lane, []).append(c)
-        for cars in out.values():
-            cars.sort(key=lambda c: c.s_m)
-        return out
-
-    def _leader(self, car: Car, by_lane: dict[int, list[Car]]) -> tuple[float | None, float]:
-        """(gap in metres, leader speed) for the nearest car or closed lane end ahead."""
-        offset = -car.s_m  # distance from the car's front to the start of the lane being looked at
-        lane_id: int | None = car.lane
-        for step in range(LOOKAHEAD_LANES + 1):
-            if lane_id is None:
-                return None, 0.0
-            lane = self.lanes[lane_id]
-            ahead = [
-                c
-                for c in by_lane.get(lane_id, [])
-                if c.id != car.id and (step > 0 or c.s_m > car.s_m)
-            ]
-            if ahead:
-                lead = min(ahead, key=lambda c: c.s_m)
-                return offset + lead.s_m - lead.length_m, lead.speed_mps
-            if lane.closed:
-                return offset + lane.length_m, 0.0
-            offset += lane.length_m
-            lane_id = self._next_lane(car, lane_id) if step == 0 else self._first_succ(lane_id)
-        return None, 0.0
-
-    def _first_succ(self, lane_id: int) -> int | None:
-        succ = self.lanes[lane_id].successors
-        return succ[0] if succ else None
+    # --- one step --------------------------------------------------------------------
 
     def step(self, dt_s: float, on_leave: Callable[[Car], None] | None = None) -> None:
-        by_lane = self._by_lane()
-        decided = []
         for car in self.cars.values():
-            gap, lead_v = self._leader(car, by_lane)
-            wanted = self.lanes[car.lane].speed_limit_mps
-            decided.append((car, acceleration(self.params, car.speed_mps, wanted, gap, lead_v)))
-        for car, acc in decided:  # everyone decides first, then everyone moves
-            car.speed_mps = max(0.0, car.speed_mps + acc * dt_s)
-            car.s_m += car.speed_mps * dt_s
-            lane = self.lanes[car.lane]
-            while car.s_m > lane.length_m:
-                nxt = self._next_lane(car, car.lane)
-                if nxt is None:
-                    self.cars.pop(car.id, None)
-                    if on_leave:
-                        on_leave(car)
-                    break
-                car.s_m -= lane.length_m
-                car.lane = nxt
-                car.route.pop(0)
-                lane = self.lanes[nxt]
+            self._plan(car)
+        self._on = self._bodies()
+        self._hand_out_junctions(dt_s)
+        for car in self.cars.values():  # everyone decides first, then everyone moves
+            car.accel_mps2 = self._decide(car)
+        for car in list(self.cars.values()):
+            if car.driven:
+                continue
+            new_speed = max(0.0, car.speed_mps + car.accel_mps2 * dt_s)
+            car.s_m += 0.5 * (car.speed_mps + new_speed) * dt_s
+            car.speed_mps = new_speed
+            if not self._cross_lane_ends(car) and on_leave:
+                on_leave(car)
+
+    def _look_m(self, car: Car) -> float:
+        braking = car.speed_mps**2 / (2 * self.drive.slow_down_mps2)
+        return self.drive.lookahead_min_m + braking
+
+    def _plan(self, car: Car) -> None:
+        """Choose turns as far ahead as the car looks, so what it sees is where it goes."""
+        reach = self.lanes[car.lane].length_m - car.s_m
+        for lane_id in car.route:
+            reach += self.lanes[lane_id].length_m
+        last = car.route[-1] if car.route else car.lane
+        # one stretch further than it looks: room behind a junction must be known too
+        while (
+            reach < self._look_m(car) + self.drive.lookahead_min_m and self.lanes[last].successors
+        ):
+            last = self._rngs[car.id].choice(self.lanes[last].successors)
+            car.route.append(last)
+            reach += self.lanes[last].length_m
+
+    def _cross_lane_ends(self, car: Car) -> bool:
+        while car.s_m > self.lanes[car.lane].length_m:
+            if not car.route:
+                if not self.lanes[car.lane].successors:
+                    self.remove(car.id)
+                    return False
+                car.route.append(self._rngs[car.id].choice(self.lanes[car.lane].successors))
+            car.s_m -= self.lanes[car.lane].length_m
+            car.trail.insert(0, car.lane)
+            car.lane = car.route.pop(0)
+        covered, keep = car.s_m, 0
+        while keep < len(car.trail) and covered < car.length_m:
+            covered += self.lanes[car.trail[keep]].length_m
+            keep += 1
+        for left in car.trail[keep:]:
+            if left != car.lane and left not in car.route:
+                self._held.get(left, set()).discard(car.id)
+        del car.trail[keep:]
+        return True
+
+    def _bodies(self) -> dict[int, list[_Body]]:
+        """Who is on each lane; a car half way into the next lane is on both."""
+        out: dict[int, list[_Body]] = {}
+        for car in self.cars.values():
+            front = car.s_m
+            out.setdefault(car.lane, []).append(
+                _Body(front, front - car.length_m, car.speed_mps, car.id)
+            )
+            for lane_id in car.trail:
+                front += self.lanes[lane_id].length_m
+                out.setdefault(lane_id, []).append(
+                    _Body(front, front - car.length_m, car.speed_mps, car.id)
+                )
+        for o in self.obstacles:
+            out.setdefault(o.lane, []).append(_Body(o.s_m, o.s_m - o.length_m, o.speed_mps, None))
+        return out
+
+    # --- what is ahead ---------------------------------------------------------------
+
+    def _nearest_body(self, car: Car, lane_id: int, own_s: float | None) -> _Body | None:
+        """The first body on a lane; own_s: only what is in front of this place."""
+        best: _Body | None = None
+        lane = self.lanes[lane_id]
+        groups = [(self._on.get(lane_id, ()), math.inf)]
+        groups += [(self._on.get(t, ()), clear) for t, clear in lane.split_clear_m.items()]
+        for bodies, clear_m in groups:
+            for b in bodies:
+                if b.car_id == car.id or b.tail_m >= clear_m:
+                    continue
+                if own_s is not None:
+                    tie = b.front_m == own_s and (b.car_id is None or b.car_id < car.id)
+                    if b.front_m < own_s or (b.front_m == own_s and not tie):
+                        continue
+                if best is None or b.tail_m < best.tail_m:
+                    best = b
+        return best
+
+    def _decide(self, car: Car) -> float:
+        look = self._look_m(car)
+        wanted = self.lanes[car.lane].speed_limit_mps
+        start = -car.s_m  # from the car's front to the start of the lane looked at
+        accel = math.inf
+        lanes_ahead = [car.lane, *car.route]
+        for n, lane_id in enumerate(lanes_ahead):
+            if start > look:
+                break
+            lane = self.lanes[lane_id]
+            if n > 0:
+                wanted = min(wanted, self._speed_for(lane.speed_limit_mps, start))
+            for s, limit in lane.slow_points:
+                if start + s >= 0:
+                    wanted = min(wanted, self._speed_for(limit, start + s))
+            body = self._nearest_body(car, lane_id, car.s_m if n == 0 else None)
+            if body is not None:
+                accel = self._follow(car, wanted, start + body.tail_m, body.speed_mps)
+                break
+            to_end = start + lane.length_m
+            following = lanes_ahead[n + 1] if n + 1 < len(lanes_ahead) else None
+            red = lane.closed and self._can_stop(car, to_end)
+            if red or (following is not None and not self._may_enter(car, following)):
+                accel = self._follow(car, wanted, to_end, 0.0)
+                break
+            start = to_end
+        return min(accel, self._follow(car, wanted, None, 0.0))
+
+    def _speed_for(self, limit_mps: float, dist_m: float) -> float:
+        """Fastest speed now from which gentle braking reaches limit_mps in dist_m."""
+        return math.sqrt(limit_mps**2 + 2 * self.drive.slow_down_mps2 * max(dist_m, 0.0))
+
+    def _follow(self, car: Car, wanted: float, gap: float | None, lead_mps: float) -> float:
+        return acceleration(self.params, car.speed_mps, wanted, gap, lead_mps)
+
+    def _can_stop(self, car: Car, dist_m: float) -> bool:
+        return car.speed_mps**2 <= 2 * self.drive.must_stop_brake_mps2 * max(dist_m, 0.0)
+
+    # --- junctions -------------------------------------------------------------------
+
+    def _may_enter(self, car: Car, lane_id: int) -> bool:
+        return not self.lanes[lane_id].conflicts or car.id in self._held.get(lane_id, ())
+
+    def _hand_out_junctions(self, dt_s: float) -> None:
+        claimed = self._participant_claims()
+        asking = []
+        for car in self.cars.values():
+            ask = self._request(car)
+            if ask is None:
+                car.waiting_s = 0.0
+                continue
+            if car.speed_mps < self.drive.crawl_mps:
+                car.waiting_s += dt_s
+            asking.append((-car.waiting_s, ask[1] / max(car.speed_mps, 1.0), car.id, ask))
+        patient: set[int] = set()  # lanes a standing car waits for: nobody new may cross them
+        for _, _, car_id, (lanes, dist_m) in sorted(asking, key=lambda a: a[:3]):
+            car = self.cars[car_id]
+            crossing = set().union(*(self.lanes[i].conflicts for i in lanes))
+            busy = crossing & claimed or any(
+                holder != car_id for i in crossing for holder in self._held.get(i, ())
+            )
+            occupied = any(b.car_id is None for i in crossing for b in self._on.get(i, ()))
+            too_late = not self._can_stop(car, dist_m)
+            if not self._room_after(car, lanes) and not too_late:
+                continue
+            if too_late or not (busy or occupied or crossing & patient):
+                for i in lanes:
+                    self._held.setdefault(i, set()).add(car_id)
+            elif car.waiting_s > 0:
+                patient |= set(lanes)
+
+    def _request(self, car: Car) -> tuple[list[int], float] | None:
+        """The next crossed lanes this car needs (all of one junction) and the distance to
+        them; None if there is nothing to ask for, or a red light comes first."""
+        dist = self.lanes[car.lane].length_m - car.s_m
+        before = car.lane
+        for n, lane_id in enumerate(car.route):
+            if dist > self._look_m(car):
+                return None
+            if self.lanes[before].closed and self._can_stop(car, dist):
+                return None
+            if self._queued_behind(car, before):
+                return None
+            if not self._may_enter(car, lane_id):
+                return self._junction_lanes(car, n), dist
+            dist += self.lanes[lane_id].length_m
+            before = lane_id
+        return None
+
+    def _queued_behind(self, car: Car, lane_id: int) -> bool:
+        """Is someone else on this lane between the car and the lane's end? Then that one goes
+        first: a reservation held from second place blocks the junction for everybody."""
+        end = self.lanes[lane_id].length_m
+        own = car.s_m if lane_id == car.lane else None
+        return any(
+            b.car_id != car.id and b.front_m <= end and (own is None or b.front_m > own)
+            for b in self._on.get(lane_id, ())
+        )
+
+    def _junction_lanes(self, car: Car, n: int) -> list[int]:
+        """The crossed lanes from car.route[n] on, taken in one go. A link too short to wait
+        on belongs to the junction, and so do the crossed lanes behind it."""
+        need = car.length_m + 2 * self.params.min_gap_m
+        lanes, link_m = [car.route[n]], 0.0
+        for lane_id in car.route[n + 1 :]:
+            if self.lanes[lane_id].conflicts:
+                lanes.append(lane_id)
+                link_m = 0.0
+                continue
+            link_m += self.lanes[lane_id].length_m
+            if link_m >= need:
+                break
+        return lanes
+
+    def explain(self, car: Car) -> str:
+        """Why this car is not entering the next junction (for tools and debugging)."""
+        ask = self._request(car)
+        if ask is None:
+            return "traffic ahead or a red light"
+        lanes, dist_m = ask
+        crossing = set().union(*(self.lanes[i].conflicts for i in lanes))
+        holders = {i: sorted(self._held[i]) for i in sorted(crossing) if self._held.get(i)}
+        room = self._room_after(car, lanes)
+        return f"lanes {lanes} in {dist_m:.1f} m, held across: {holders}, room behind: {room}"
+
+    def _room_after(self, car: Car, lanes: list[int]) -> bool:
+        """Do not block the junction: is there room for the car behind it? The road up to the
+        first standing car or the next junction, less what cars already on their way need."""
+        gap = self.params.min_gap_m
+        need = car.length_m + gap
+        enough = self.drive.lookahead_min_m
+        free, link = 0.0, []
+        for lane_id in car.route[car.route.index(lanes[-1]) + 1 :]:
+            if self.lanes[lane_id].conflicts:
+                break
+            standing = [
+                b.tail_m
+                for b in self._on.get(lane_id, ())
+                if b.car_id != car.id and b.speed_mps < self.drive.crawl_mps
+            ]
+            link.append(lane_id)
+            if standing:
+                free += min(standing)
+                break
+            free += self.lanes[lane_id].length_m
+            if free >= enough:
+                break
+        else:
+            return True  # the road ends or is not planned further: nothing known in the way
+        if not link:
+            return True
+        coming = {h for i in lanes for h in self._held.get(i, ()) if link[0] in self.cars[h].route}
+        coming |= {
+            b.car_id
+            for i in link
+            for b in self._on.get(i, ())
+            if b.car_id is not None and b.speed_mps >= self.drive.crawl_mps
+        }
+        coming.discard(car.id)
+        return free - sum(self.cars[c].length_m + gap for c in coming) >= need
+
+    def _participant_claims(self) -> set[int]:
+        """Junction lanes the participant may use next. We do not know the turn, so all of
+        them; a red light for the participant means no claim."""
+        out: set[int] = set()
+        for o in self.obstacles:
+            if not o.participant:
+                continue
+            reach = o.speed_mps * self.drive.participant_claim_s
+            todo = [(o.lane, self.lanes[o.lane].length_m - o.s_m)]
+            while todo:
+                lane_id, to_end = todo.pop()
+                if self.lanes[lane_id].conflicts:
+                    out.add(lane_id)
+                if to_end <= reach and not self.lanes[lane_id].closed:
+                    for nxt in self.lanes[lane_id].successors:
+                        todo.append((nxt, to_end + self.lanes[nxt].length_m))
+        return out

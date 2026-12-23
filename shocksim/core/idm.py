@@ -31,6 +31,8 @@ def acceleration(
 ) -> float:
     """gap_m: bumper-to-bumper distance to the car (or stop line) ahead; None = free road."""
     free = 1.0 - (max(speed_mps, 0.0) / max(wanted_mps, 0.1)) ** DELTA
+    # Too fast for the limit alone never needs more than comfortable braking.
+    free = max(free, -p.comfort_brake_mps2 / p.max_accel_mps2)
     if gap_m is None:
         return p.max_accel_mps2 * free
     gap = max(gap_m, MIN_GAP_M)

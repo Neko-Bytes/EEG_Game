@@ -1,0 +1,20 @@
+# Game-menu choices (written by the game; delete to go back to session.yaml)
+accident_events: 'off'
+brake_strength_pct: 40
+cyclists: 6
+device: g923
+fullscreen: true
+map: Town10HD
+show_speed: true
+sound_ambience_pct: 45
+sound_engine_pct: 70
+sound_master_pct: 0
+sound_pack: synth
+sound_road_pct: 60
+sound_traffic_pct: 70
+sound_tyres_pct: 70
+standing_people: 20
+start_place: downtown
+vehicles: 36
+walkers: 70
+weather: ClearNoon
