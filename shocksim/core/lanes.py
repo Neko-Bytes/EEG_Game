@@ -235,10 +235,13 @@ class LaneNetwork:
         return best
 
     def _decide(self, car: Car) -> float:
+        """The lowest of: road speed, car in front, stop line. All are looked for over the
+        whole view, so nothing pops up when the car in front moves out of the way."""
         look = self._look_m(car)
         wanted = self.lanes[car.lane].speed_limit_mps
         start = -car.s_m  # from the car's front to the start of the lane looked at
-        accel = math.inf
+        ahead: tuple[float, float] | None = None  # gap and speed of the car in front
+        stop_m: float | None = None
         lanes_ahead = [car.lane, *car.route]
         for n, lane_id in enumerate(lanes_ahead):
             if start > look:
@@ -249,18 +252,23 @@ class LaneNetwork:
             for s, limit in lane.slow_points:
                 if start + s >= 0:
                     wanted = min(wanted, self._speed_for(limit, start + s))
-            body = self._nearest_body(car, lane_id, car.s_m if n == 0 else None)
-            if body is not None:
-                accel = self._follow(car, wanted, start + body.tail_m, body.speed_mps)
-                break
-            to_end = start + lane.length_m
+            if ahead is None:
+                body = self._nearest_body(car, lane_id, car.s_m if n == 0 else None)
+                if body is not None:
+                    ahead = start + body.tail_m, body.speed_mps
+            start += lane.length_m
             following = lanes_ahead[n + 1] if n + 1 < len(lanes_ahead) else None
-            red = lane.closed and self._can_stop(car, to_end)
-            if red or (following is not None and not self._may_enter(car, following)):
-                accel = self._follow(car, wanted, to_end, 0.0)
-                break
-            start = to_end
-        return min(accel, self._follow(car, wanted, None, 0.0))
+            red = lane.closed and self._can_stop(car, start)
+            if stop_m is None and (
+                red or (following is not None and not self._may_enter(car, following))
+            ):
+                stop_m = start
+        accel = self._follow(car, wanted, None, 0.0)
+        if ahead is not None:
+            accel = min(accel, self._follow(car, wanted, *ahead))
+        if stop_m is not None:
+            accel = min(accel, self._follow(car, wanted, stop_m, 0.0))
+        return accel
 
     def _speed_for(self, limit_mps: float, dist_m: float) -> float:
         """Fastest speed now from which gentle braking reaches limit_mps in dist_m."""
@@ -324,14 +332,35 @@ class LaneNetwork:
         return None
 
     def _queued_behind(self, car: Car, lane_id: int) -> bool:
-        """Is someone else on this lane between the car and the lane's end? Then that one goes
-        first: a reservation held from second place blocks the junction for everybody."""
+        """Is someone ahead on this lane who may not enter the junction yet? Then that one
+        goes first: a reservation held from behind a waiting car blocks the junction for
+        everybody."""
         end = self.lanes[lane_id].length_m
         own = car.s_m if lane_id == car.lane else None
-        return any(
-            b.car_id != car.id and b.front_m <= end and (own is None or b.front_m > own)
-            for b in self._on.get(lane_id, ())
-        )
+        for b in self._on.get(lane_id, ()):
+            if b.car_id == car.id or (own is not None and b.front_m <= own):
+                continue
+            if b.car_id is None:
+                if b.front_m <= end:
+                    return True
+            elif self._still_needs_permission(self.cars[b.car_id]):
+                return True
+        return False
+
+    def _still_needs_permission(self, car: Car) -> bool:
+        """Does the car lack any crossed lane of the junction right in front of it?"""
+        need = car.length_m + 2 * self.params.min_gap_m
+        link_m = 0.0
+        for lane_id in car.route:
+            if self.lanes[lane_id].conflicts:
+                if not self._may_enter(car, lane_id):
+                    return True
+                link_m = 0.0
+            else:
+                link_m += self.lanes[lane_id].length_m
+                if link_m >= need:
+                    return False
+        return False
 
     def _junction_lanes(self, car: Car, n: int) -> list[int]:
         """The crossed lanes from car.route[n] on, taken in one go. A link too short to wait

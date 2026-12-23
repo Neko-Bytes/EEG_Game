@@ -42,5 +42,7 @@ def acceleration(
         speed_mps * p.time_gap_s
         + speed_mps * closing / (2.0 * math.sqrt(p.max_accel_mps2 * p.comfort_brake_mps2)),
     )
-    acc = p.max_accel_mps2 * (free - (wanted_gap / gap) ** 2)
+    # Above the wanted speed the two reasons to brake are not added up: the stronger one counts.
+    near = (wanted_gap / gap) ** 2
+    acc = p.max_accel_mps2 * (free - near if free > 0 else min(free, 1.0 - near))
     return max(acc, -MAX_BRAKE_MPS2)

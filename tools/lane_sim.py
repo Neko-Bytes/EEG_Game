@@ -19,11 +19,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from shocksim.core.idm import IdmParams  # noqa: E402
+from shocksim.core.lane_graph import LaneGraph  # noqa: E402
 from shocksim.core.lanes import Car, DriveParams, LaneNetwork  # noqa: E402
 from shocksim.sim.lane_map import build_lane_graph  # noqa: E402
 
 DT_S = 1 / 30
 CAR_M = 4.6
+BODY_RADIUS_M = 0.85
+SETTLE_S = 15.0  # cars start at random places and speeds; judged after this
 
 
 def main() -> int:
@@ -64,7 +67,7 @@ def main() -> int:
         net.add(Car(n, lane, float(s), 5.0, CAR_M))
     started, left = len(net.cars), 0
     overlaps: Counter[str] = Counter()
-    hard = 0
+    hard: Counter[str] = Counter()
     still: Counter[int] = Counter()
     longest: Counter[int] = Counter()
     spent = 0.0
@@ -74,16 +77,18 @@ def main() -> int:
         net.step(DT_S)
         spent += time.perf_counter() - t0
         for c in net.cars.values():
-            hard += c.accel_mps2 < -4.0
+            if c.accel_mps2 < -4.0 and k * DT_S > SETTLE_S:
+                hard[f"car {c.id} on {c.lane}"] += 1
             still[c.id] = still[c.id] + 1 if c.speed_mps < 0.5 else 0
             longest[c.id] = max(longest[c.id], still[c.id])
-        if k % 10 == 0:
+        if k % 10 == 0 and k * DT_S > SETTLE_S:
             overlaps.update(_overlaps(net, graph))
     left = started - len(net.cars)
     worst = [round(v * DT_S) for _, v in longest.most_common(5)]
     print(f"cars {started}, drove off the map {left}, model {1000 * spent / steps:.2f} ms/step")
     print(f"overlapping pairs {len(overlaps)}: {overlaps.most_common(5)}")
-    print(f"car-steps braking over 4 m/s2: {hard}; longest standing times {worst} s")
+    print(f"car-steps braking over 4 m/s2: {hard.total()} {hard.most_common(4)}")
+    print(f"longest standing times {worst} s")
     stuck = [c for c in net.cars.values() if still[c.id] * DT_S > 60]
     for c in stuck[:25]:
         print(f"  stuck: car {c.id} lane {c.lane} s {c.s_m:.1f} route {c.route[:3]}")
@@ -91,25 +96,26 @@ def main() -> int:
     return 0
 
 
-def _overlaps(net: LaneNetwork, graph: object) -> list[str]:
-    """Pairs whose middles are closer than a car's width: they are inside each other."""
-    mids = []
+def _overlaps(net: LaneNetwork, graph: LaneGraph) -> list[str]:
+    """Pairs whose bodies touch. A body is three circles along the car's length."""
+    bodies = []
     for c in net.cars.values():
-        lane, s = c.lane, c.s_m - CAR_M / 2
-        for old in c.trail:
-            if s >= 0:
-                break
-            lane, s = old, s + net.lanes[old].length_m
-        p = graph.lanes[lane].path.pose(s)  # type: ignore[attr-defined]
-        mids.append((c.id, p.x, p.y, p.z, lane))
+        dots = []
+        for back in (0.9, CAR_M / 2, CAR_M - 0.9):
+            lane, s = c.lane, c.s_m - back
+            for old in c.trail:
+                if s >= 0:
+                    break
+                lane, s = old, s + net.lanes[old].length_m
+            p = graph.lanes[lane].path.pose(s)
+            dots.append((p.x, p.y, p.z))
+        bodies.append((c, dots))
     return [
-        f"{a[0]}/{b[0]} on {a[4]},{b[4]}"
-        for i, a in enumerate(mids)
-        for b in mids[i + 1 :]
-        if abs(a[1] - b[1]) < 1.8
-        and abs(a[2] - b[2]) < 1.8
-        and math.hypot(a[1] - b[1], a[2] - b[2]) < 1.8
-        and abs(a[3] - b[3]) < 3
+        f"{a.id}/{b.id} on {a.lane},{b.lane}"
+        for i, (a, da) in enumerate(bodies)
+        for b, db in bodies[i + 1 :]
+        if math.dist(da[1], db[1]) < 2 * CAR_M
+        and any(math.dist(p, q) < 2 * BODY_RADIUS_M for p in da for q in db)
     ]
 
 

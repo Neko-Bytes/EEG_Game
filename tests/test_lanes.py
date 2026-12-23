@@ -267,3 +267,44 @@ def test_cars_do_not_stop_inside_a_junction_before_a_short_blocked_link() -> Non
     run(n, 40)
     assert sorted(c.lane for c in n.cars.values()) == [1, 1, 1, 3]
     assert covers(n, 2) == set()
+
+
+def hardest_brake(n: LaneNetwork, car_id: int, seconds: float) -> float:
+    worst = 0.0
+    for _ in range(int(seconds / DT)):
+        n.step(DT)
+        if car_id in n.cars:
+            worst = min(worst, n.cars[car_id].accel_mps2)
+    return worst
+
+
+def test_a_bend_hidden_behind_the_car_in_front_is_no_surprise() -> None:
+    n = net([Lane(1, 200.0, 25.0, [2]), Lane(2, 200.0, 25.0, slow_points=[(5.0, 4.0)])])
+    n.add(Car(1, 1, 130.0, 14.0, 4.5))
+    n.add(Car(2, 1, 95.0, 14.0, 4.5))
+    assert hardest_brake(n, 2, 25) > -3.0
+
+
+def test_followers_cross_a_free_junction_without_braking_hard() -> None:
+    n = net(crossing())
+    for i in range(3):
+        n.add(Car(i, 1, 60.0 - 24 * i, 12.0, 4.5))
+    assert hardest_brake(n, 1, 15) > -1.5
+    assert all(c.lane == 3 for c in n.cars.values())
+
+
+def test_no_reservation_while_the_car_ahead_still_waits_on_a_tiny_link() -> None:
+    # 1 -> 6 (a 2 m link) -> 2 (crossed by 12), or 1 -> 4 (crossed by 22)
+    lanes = [
+        *crossing(),
+        Lane(4, 15.0, 14.0, [3], conflicts={22}),
+        Lane(6, 2.0, 14.0, [2]),
+        Lane(22, 15.0, 14.0),
+    ]
+    lanes[0].successors = [6, 4]
+    n = net(lanes)
+    n.obstacles = [Obstacle(12, 10.0, 0.0, 4.5)]
+    n.add(Car(1, 6, 0.1, 0.0, 4.5, route=[2, 3], trail=[1]))
+    n.add(Car(2, 1, 93.0, 0.0, 4.5, route=[4, 3]))
+    run(n, 5)
+    assert 2 not in n._held.get(4, set())
