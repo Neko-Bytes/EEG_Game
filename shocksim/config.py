@@ -134,6 +134,35 @@ class EgoConfig:
 
 
 @dataclass(frozen=True)
+class SignalConfig:
+    enabled: bool  # False = CARLA's own light timers
+    seed: int  # same seed = same lights red or green for every participant
+    red_probability: float  # chance that a light the driver reaches is red (0-1)
+    min_greens_between_reds: int  # at least this many green lights between two red ones
+    decide_distance_m: float  # a light is picked when its stop line is this far ahead
+    heading_tolerance_deg: (
+        float  # stop line counts only if its cars drive this close to our heading
+    )
+    lateral_tolerance_m: float  # ...and it lies at most this far to the side of the driver's path
+    release_behind_m: float  # the light goes back to its normal cycle this far behind the driver
+    stop_zone_m: float  # a red is waited out within this distance of the stop line
+    stopped_speed_mps: float  # at or below this speed the driver counts as stopped
+    red_hold_s: float  # a red lasts this long after the driver has stopped at it
+    red_max_s: float  # a red never lasts longer than this
+    step_every_s: float  # how often the lights are checked
+
+    def validate(self) -> None:
+        require(0 <= self.red_probability <= 1, "red_probability: must be 0-1")
+        require(self.min_greens_between_reds >= 0, "min_greens_between_reds: must be >= 0")
+        require(
+            self.decide_distance_m > self.stop_zone_m > 0,
+            "decide_distance_m must exceed stop_zone_m",
+        )
+        require(self.red_max_s > self.red_hold_s >= 0, "red_max_s must exceed red_hold_s")
+        require(self.step_every_s > 0, "step_every_s: must be > 0")
+
+
+@dataclass(frozen=True)
 class TrafficConfig:
     vehicles: int
     cyclists: int
@@ -258,6 +287,7 @@ class SessionConfig:
     controls: ControlsConfig
     ego: EgoConfig
     traffic: TrafficConfig
+    signals: SignalConfig
     session: PhasesConfig
     schedule: ScheduleConfig
     recording: RecordingConfig

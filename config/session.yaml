@@ -108,6 +108,23 @@ traffic:
   nav_sample_every_s: 0.5      # 0.2 cost 1.8 ms per frame on average (98.6% smooth)
   view_margin_deg: 25.0        # nothing appears within half the camera FOV + this of the heading
 
+signals:
+  # Green-biased lights (core/signals.py): the lights the driver is about to reach are mostly
+  # green, now and then red. A red is held until the driver has stopped and waited a moment.
+  enabled: true
+  seed: 1                      # same seed = same lights for every participant
+  red_probability: 0.2         # about 1 light in 5 is red
+  min_greens_between_reds: 2   # never two reds in a row
+  decide_distance_m: 160.0     # picked this far ahead, far enough that a change is not noticed
+  heading_tolerance_deg: 35.0
+  lateral_tolerance_m: 6.0
+  release_behind_m: 25.0
+  stop_zone_m: 20.0
+  stopped_speed_mps: 1.0
+  red_hold_s: 4.0
+  red_max_s: 25.0
+  step_every_s: 0.25
+
 session:
   baseline_eyes_closed_s: 120
   baseline_eyes_open_s: 120
